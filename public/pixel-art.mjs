@@ -14,7 +14,7 @@ function spriteBuilding(g,o){const k=o.asset||({quests:'guild',homebase:'cottage
 const charAtlas=typeof Image!=='undefined'?new Image():null;
 if(charAtlas)charAtlas.src=new URL('./characters.webp',import.meta.url).href;
 const charRects={down:[60,0,106,217],left:[280,3,108,211],right:[491,3,118,210],up:[724,1,109,218],maru:[54,224,112,220],woman:[279,224,105,220],banker:[493,224,124,220],official:[711,224,132,220]};
-export function portraitKey(id){if(id==='player')return 'down';if(/bank|wizard|mint|account/.test(id))return 'banker';if(/shop|merchant|guide|keeper|family|neighbor|리아|소피/.test(id)&&!id.includes('bank'))return 'woman';if(/maru|carpent|artisan|builder|ranger|helper|trader|wanderer/.test(id))return 'maru';return 'official'}
+export function portraitKey(id){if(id==='player'||id==='intro-helper')return 'down';if(id==='intro-carpenter')return 'official';if(id==='intro-family')return 'maru';if(/bank|wizard|mint|account/.test(id))return 'banker';if(/shop|merchant|guide|keeper|family|neighbor|리아|소피/.test(id)&&!id.includes('bank'))return 'woman';if(/maru|carpent|artisan|builder|ranger|helper|trader|wanderer/.test(id))return 'maru';return 'official'}
 function characterArt(g,x,y,outfit,dir,walk,t,id){
  if(!charAtlas?.complete||!charAtlas.naturalWidth)return false;
  const type=id==='player'?dir:portraitKey(id||'');const r=charRects[type]||charRects.down;
@@ -29,6 +29,15 @@ function characterArt(g,x,y,outfit,dir,walk,t,id){
    g.drawImage(charAtlas,sx,sy,sw,top,xx,yy-bob,Math.ceil(W),topH+1);
  }else g.drawImage(charAtlas,sx,sy,sw,sh,xx,yy,Math.ceil(W),H);
  return true;
+}
+const furnitureAtlas=typeof Image!=='undefined'?new Image():null;
+if(furnitureAtlas)furnitureAtlas.src=new URL('./furniture-atlas.webp',import.meta.url).href;
+const furnitureRects={workbench:[4,17,213,193],books:[246,0,176,221],desk:[441,25,218,183],goods:[666,31,220,171],bed:[27,225,170,217],chest:[228,254,211,165],throne:[473,222,159,215],barrel:[660,248,226,186]};
+function furnitureArt(g,o){const k=({workbench:'workbench',books:'books',shelf:'books',desk:'desk',goods:'goods',bed:'bed',chest:'chest',vault:'chest',throne:'throne',barrel:'barrel',crate:'barrel',bench:'workbench'})[o.furniture];
+ if(!k||!furnitureAtlas?.complete||!furnitureAtlas.naturalWidth)return false;
+ const [sx,sy,sw,sh]=furnitureRects[k],ww=Math.min(o.w,({workbench:94,books:68,desk:116,goods:120,bed:60,chest:74,throne:52,barrel:88})[k]),hh=ww*sh/sw,xx=o.x+(o.w-ww)/2;
+ ellipse(g,xx+ww/2,o.y,ww*.43,Math.max(4,hh*.075),'#34291f58');
+ g.drawImage(furnitureAtlas,sx,sy,sw,sh,Math.round(xx),Math.round(o.y-hh),Math.round(ww),Math.round(hh));return true;
 }
 const tiles=new Map();
 function tileTexture(type,v,room){
@@ -49,7 +58,9 @@ function tileTexture(type,v,room){
  }else if(type==='wood'){
   rect(g,0,0,24,24,'#8a694f');for(let y=0;y<24;y+=6){const co=['#967459','#8f6d50','#9c7b5b','#a18060'][(y/6+v)%4];rect(g,0,y,24,5,co);rect(g,0,y+5,24,1,'#69513f');rect(g,(v*7+y*3)%22,y,1,5,'#765940');for(let i=0;i<3;i++)rect(g,Math.floor(n(i+y,1)*18),y+1+i%3,4+i,1,shade(co,.91));}
  }else if(type==='rug'){
-  const c=room?.rug||'#80664f';rect(g,0,0,24,24,c);rect(g,0,0,24,1,shade(c,.7));rect(g,0,23,24,1,shade(c,.7));rect(g,0,0,1,24,shade(c,.7));rect(g,23,0,1,24,shade(c,.7));poly(g,[[12,4],[20,12],[12,20],[4,12]],shade(c,1.17));poly(g,[[12,8],[16,12],[12,16],[8,12]],'#b7a27a');
+  const co=room?.rug||'#80664f';rect(g,0,0,24,24,co);
+  for(let yy=0;yy<24;yy+=2)for(let xx=0;xx<24;xx+=3)if(n(xx,yy)>.48)rect(g,xx,yy,2,1,shade(co,.89));
+  const motif=shade(co,1.18);poly(g,[[12,6],[18,12],[12,18],[6,12]],motif);poly(g,[[12,9],[15,12],[12,15],[9,12]],shade(co,.82));rect(g,11,11,2,2,'#ab9161');rect(g,2,2,2,2,shade(co,1.12));rect(g,20,20,2,2,shade(co,1.12));
  }else if(type==='wall'){
   const co=room?.wall||'#796a58';rect(g,0,0,24,24,co);for(let y=0;y<24;y+=8){rect(g,0,y+7,24,1,shade(co,.75));rect(g,(v+y*2)%12,y,1,7,shade(co,.82));rect(g,0,y,24,1,shade(co,1.1))}
  }else if(type==='cave'){
@@ -67,6 +78,11 @@ export function drawGround(g,map,cam,w,h,t){
  const ex=Math.min(map.w-1,Math.ceil((cam.x+w)/TILE)),ey=Math.min(map.h-1,Math.ceil((cam.y+h)/TILE));
  for(let y=sy;y<=ey;y++)for(let x=sx;x<=ex;x++){
   const type=map.ground[y][x],v=Math.floor(noise(x,y,6)*6);g.drawImage(tileTexture(type,v,map.theme),x*TILE,y*TILE);
+  if(type==='rug'){const edges=[[0,-1],[0,1],[-1,0],[1,0]];for(let k=0;k<4;k++){const [dx,dy]=edges[k];if(map.ground[y+dy]?.[x+dx]==='rug')continue;const a=x*TILE,b=y*TILE;rect(g,a+(k===3?21:0),b+(k===1?21:0),k<2?24:3,k<2?3:24,'#a78b61');rect(g,a+(k===3?22:k===2?1:0),b+(k===1?22:k===0?1:0),k<2?24:1,k<2?1:24,'#554533');}}
+  if(type==='stone'&&map.kind==='world'){
+    // Feather the hard tile boundary with irregular grassy notches along the actual stone path.
+    const edges=[[0,-1],[0,1],[-1,0],[1,0]];for(let k=0;k<4;k++){const [dx,dy]=edges[k];if(map.ground[y+dy]?.[x+dx]!=='grass')continue;for(let i=0;i<24;i+=2){const n=noise(x*29+i,y*19+k,52);const d=1+Math.floor(n*5);const xx=x*TILE+(k===2?0:k===3?24-d:i),yy=y*TILE+(k===0?0:k===1?24-d:i);rect(g,xx,yy,k<2?2:d,k<2?d:2,'#57834a');if(n>.6)rect(g,xx+(k<2?0:d-1),yy+(k<2?d-1:0),1,1,'#719653')}}
+  }
   if(type==='grass'){
    // Fine tufts at path edges blend the tile boundaries into terrain.
    const adjacent=[[0,-1],[0,1],[-1,0],[1,0]].some(([dx,dy])=>map.ground[y+dy]?.[x+dx]==='stone');if(adjacent){for(let i=0;i<7;i++){const dx=noise(x*8+i,y,32)*22,dy=noise(x*8+i,y,33)*22;rect(g,x*TILE+dx,y*TILE+dy,1,3,'#416b3a');rect(g,x*TILE+dx+1,y*TILE+dy-1,1,2,'#70a057')}}
@@ -141,6 +157,7 @@ function well(g,o){const x=o.x,y=o.y;ellipse(g,x,y,24,7,'#30452e60');if(atlasArt
 function stall(g,o){ellipse(g,o.x,o.y,42,10,'#30452e55');if(atlasArt(g,'stall',o.x-42,o.y-69,84,69))return;crate(g,o.x-21,o.y,40)}
 function fence(g,o){for(let x=o.x;x<o.x+o.w;x+=12){rect(g,x,o.y-15,4,16,'#674b32');rect(g,x+1,o.y-14,1,11,'#a18257')}rect(g,o.x,o.y-12,o.w,3,'#775737');rect(g,o.x,o.y-5,o.w,3,'#775737')}
 function furniture(g,o){
+ if(furnitureArt(g,o))return;
  const {x,y,w}=o,k=o.furniture;
  if(k==='bed'){rect(g,x,y-30,w,30,'#5b4634');rect(g,x+4,y-27,w-8,23,'#aab0a0');rect(g,x+9,y-25,w-20,8,'#d2c6ad');rect(g,x+4,y-14,w-8,11,'#858d73');rect(g,x,y-3,w,4,'#73563e')}
  else if(k==='workbench'){rect(g,x+5,y-13,6,16,'#594532');rect(g,x+w-10,y-13,6,16,'#594532');rect(g,x,y-28,w,19,'#825c38');for(let i=0;i<7;i++)rect(g,x+2,y-27+i*2,w-4,1,'#aa8151');rect(g,x,y-9,w,5,'#594531');for(let i=0;i<4;i++){rect(g,x+7+i*12,y-24,11,6,'#bd9662');rect(g,x+8+i*12,y-23,8,1,'#e0b37b')}rect(g,x+w-18,y-30,3,18,'#9d754e');rect(g,x+w-22,y-31,11,5,'#666663')}

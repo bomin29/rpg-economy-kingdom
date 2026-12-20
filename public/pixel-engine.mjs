@@ -20,7 +20,7 @@ export function createPixelGame(canvas,hooks){
  function approach(o){
   if(!o||paused())return;
   // Stop a comfortable distance from a person so neither sprite hides the other.
-  let p;if(o.kind==='npc'){const choices=[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy])=>({x:o.x+dx*TILE,y:o.y+dy*TILE})).filter(q=>walkable(map,q.x,q.y)&&!map.interact.some(n=>n.kind==='npc'&&dist(n,q)<18));choices.sort((a,b)=>dist(pos,a)-dist(pos,b));p=choices.find(q=>findPath(map,pos,q).length)}else p=closestWalkable(map,o.x,o.y);
+  let p;if(o.kind==='npc'){const choices=[[1.2,0],[-1.2,0],[0,1.55],[0,-1.55]].map(([dx,dy])=>({x:o.x+dx*TILE,y:o.y+dy*TILE})).filter(q=>walkable(map,q.x,q.y)&&!map.interact.some(n=>n.kind==='npc'&&dist(n,q)<18));choices.sort((a,b)=>dist(pos,a)+Math.abs(a.y-o.y)*.8-dist(pos,b)-Math.abs(b.y-o.y)*.8);p=choices.find(q=>findPath(map,pos,q).length)}else p=closestWalkable(map,o.x,o.y);
   if(!p)return;stop();target=o;route=findPath(map,pos,p);if(dist(pos,p)<8){route=[];trigger(o)}
  }
  function clickGround(e){if(paused()||dead)return;const r=canvas.getBoundingClientRect(),x=cam.x+(e.clientX-r.left)*ww/r.width,y=cam.y+(e.clientY-r.top)*hh/r.height;
@@ -28,6 +28,7 @@ export function createPixelGame(canvas,hooks){
   for(const o of map.interact){
    if(o.companion&&hooks.companion?.())continue;let d=dist({x,y},o);
    if(o.kind==='door'&&o.building){const b=o.building;if(x>=b.x&&x<=b.x+b.w&&y>=b.y-10&&y<=b.y+b.h+10)d=Math.min(d,18)}
+   if(o.kind==='task'&&x>=o.x-45&&x<=o.x+45&&y>=o.y-65&&y<=o.y+12)d=0;
    if(o.kind==='npc'&&x>=o.x-14&&x<=o.x+14&&y>=o.y-46&&y<=o.y+4)d=0;
    if(d<Math.min(29,best)){best=d;hit=o}
   }
@@ -59,9 +60,10 @@ export function createPixelGame(canvas,hooks){
   const visible=map.objects.filter(o=>!(o.companion&&buddy)).filter(o=>o.kind==='building'||o.kind==='portal'?o.x+o.w>=cam.x-40&&o.x<=cam.x+ww+40&&o.y+o.h>=cam.y-50&&o.y<=cam.y+hh+50:o.x>=cam.x-100&&o.x<=cam.x+ww+100&&o.y>=cam.y-50&&o.y<=cam.y+hh+100);
   const items=[...visible,...(buddy&&scene!=='intro-home'?[{kind:'companion',x:companion.x,y:companion.y,foot:companion.y}]:[]),{kind:'player',x:pos.x,y:pos.y,foot:pos.y}].sort((a,b)=>(a.foot??a.y)-(b.foot??b.y));
   for(const o of items){if(o.kind==='player'){if(hooks.hasPet?.())drawPet(g,pos.x+16,pos.y+3,t,moving);drawPerson(g,pos.x,pos.y,hooks.teacher?.()?'#927950':'#526e80',face,moving,t,0,hooks.teacher?.()?'official':'player')}else if(o.kind==='companion'){drawPerson(g,companion.x,companion.y,'#806044',companion.face,companion.moving,t,2,'maru')}else drawObject(g,o,t,hooks.isTarget?.(scene,o)||o.kind==='resource'&&dist(o,pos)<70)}
+  if(map.kind==='room'){for(const o of map.interact)if(o.kind==='task'&&hooks.isTarget?.(scene,o))drawMarker(g,o.x,o.y-22,t)}
   if(map.kind==='world'){for(const o of map.interact){if(o.kind==='door'&&hooks.isTarget?.(scene,o)&&o.x>=cam.x-20&&o.x<cam.x+ww+20&&o.y>=cam.y-20&&o.y<cam.y+hh+30)drawMarker(g,o.x,o.y+1,t)}}
   const moment=hooks.timeOfDay?.();if(moment==='저녁'||moment==='밤'){g.setTransform(1,0,0,1,0,0);g.fillStyle=moment==='밤'?(map.kind==='room'?'#38485c19':'#24395737'):'#9369401c';g.fillRect(0,0,ww,hh);}
-  near=closest();const prompt=near?near.kind==='npc'?'E · 이야기':near.kind==='door'?'E · '+near.name:near.kind==='resource'?'E · '+(hooks.resourceName?.(near.goods)||'채집'):'E · 나가기':'';
+  near=closest();const prompt=near?near.kind==='npc'?'E · 이야기':near.kind==='door'?'E · '+near.name:near.kind==='resource'?'E · '+(hooks.resourceName?.(near.goods)||'채집'):near.kind==='task'?'E · '+near.name:'E · 나가기':'';
   if(prompt!==lastPrompt){lastPrompt=prompt;hooks.onPrompt?.(prompt)}
   frame=requestAnimationFrame(loop);
  }

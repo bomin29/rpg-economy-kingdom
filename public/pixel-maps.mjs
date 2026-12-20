@@ -127,7 +127,10 @@ function makeRoom(id){
  const m=newMap(30,21,'room',th.floor);m.theme=th;m.spawn=tileCenter(15,18);
  setRect(m,0,0,30,4,'wall',true);setRect(m,0,4,2,17,'wall',true);setRect(m,28,4,2,17,'wall',true);
  setRect(m,2,20,26,1,'wall',true);
- setRect(m,11,7,8,11,'rug');
+ if(id.includes('work'))setRect(m,10,9,7,5,'rug');
+ else if(id.includes('home'))setRect(m,10,8,9,7,'rug');
+ else if(id.includes('market')||id==='shop')setRect(m,12,9,6,8,'rug');
+ else setRect(m,11,7,8,11,'rug');
  m.objects.push(obj('furniture',4*TILE,6*TILE,{furniture:th.furniture[0],w:4*TILE}));
  m.objects.push(obj('furniture',19*TILE,7*TILE,{furniture:th.furniture[1],w:7*TILE}));
  m.objects.push(obj('furniture',3*TILE,13*TILE,{furniture:th.furniture[2],w:4*TILE}));
@@ -136,7 +139,10 @@ function makeRoom(id){
  for(const [x,y,w] of [[4,5,4],[19,6,7],[3,12,4],[22,12,4]])setRect(m,x,y,w,1,th.floor,true);
  addNPC(m,th.npcs[0][0],th.npcs[0][1],12,8,th.npcs[0][2],{primary:true});
  addNPC(m,th.npcs[1][0],th.npcs[1][1],21,10,th.npcs[1][2]);
- if(id==='homebase'||id==='intro-home')m.objects.push(obj('pet',8*TILE,9*TILE,{variant:.3}));
+ if(id==='homebase'||id==='intro-home')m.objects.push(obj('pet',8*TILE,9*TILE,{variant:.3}),obj('furniture',4*TILE,18*TILE,{furniture:'plant',w:2*TILE}));
+ if(id==='intro-work'){const pos=tileCenter(6,7);m.interact.push({kind:'task',id:'workbench',name:'목재 작업대',...pos});m.objects.push(obj('furniture',4*TILE,8*TILE,{furniture:'crate',w:3*TILE}),obj('furniture',22*TILE,18*TILE,{furniture:'barrel',w:4*TILE}));}
+ if(id.includes('market')||id==='shop'){m.objects.push(obj('furniture',4*TILE,17*TILE,{furniture:'crate',w:3*TILE}),obj('furniture',21*TILE,17*TILE,{furniture:'goods',w:5*TILE}));}
+ if(id.includes('bank')||id.includes('hall')||id==='treasury'){m.objects.push(obj('furniture',4*TILE,17*TILE,{furniture:'plant',w:2*TILE}),obj('furniture',24*TILE,17*TILE,{furniture:'chest',w:2*TILE}));}
  const exit=tileCenter(15,19);m.interact.push({kind:'exit',id:'exit',name:'왕국으로',x:exit.x,y:exit.y});m.objects.push(obj('exit',exit.x,exit.y));
  border(m);return m;
 }
