@@ -75,3 +75,31 @@ body{background:#181d19}
 .house-dragon>span{font-size:85px;line-height:1}.house-dragon h2{margin:0}.house-dragon p{margin:0}
 .house-decor{position:absolute;right:20px;bottom:20px;font-size:42px}
 @media(max-width:760px){.game-world{height:100dvh;min-height:480px}.world-hud{top:5px;left:5px;right:5px}.world-marker{font-size:10px;padding:3px 4px}.world-marker span{display:none}.player-hud{min-width:100px;padding:4px}.avatar-portrait{font-size:19px}.world-money{font-size:11px;gap:4px;padding:5px}.world-money .sync{display:none}.world-bottom{left:5px;right:5px;bottom:5px}.world-tip{bottom:100px;font-size:10px;white-space:normal;text-align:center;width:max-content;max-width:80vw}.game-tab{font-size:11px!important;padding:6px!important}.game-toolbar{gap:2px;padding:3px}.world-avatar{scale:.8}.interior-content{padding:15px 10px}.interior-bar{padding:9px 10px}.interior-bar b{font-size:13px}.interior-nav{justify-content:flex-start}.item-grid{grid-template-columns:repeat(auto-fit,minmax(125px,1fr))}.market-banner{display:block}.market-banner form{margin-top:10px}.house-decor{font-size:26px}.house-window{width:67px;height:67px;left:12px;top:12px}}
+
+/* Scrolling camera: only the landscape moves; UI stays pinned to the viewport. */
+.game-world{touch-action:none;overscroll-behavior:none}
+.world-scene{position:absolute;left:0;top:0;isolation:isolate;overflow:hidden;will-change:transform;transform:translate3d(0,0,0);z-index:0}
+.world-scene .world-back{z-index:-1;background-size:100% 100%;background-repeat:no-repeat}
+.world-shade{z-index:3}
+.world-marker{font-size:clamp(11px,1.1vw,15px);z-index:2}
+.world-avatar{width:56px;height:76px;z-index:3}
+.world-avatar .sprite{width:48px;height:64px}
+.world-avatar .player-ring{width:54px;bottom:13px;height:18px}
+.world-avatar .pet-sprite{left:44px;font-size:24px}
+.world-tip{z-index:5}
+.world-minimap{position:absolute;z-index:4;right:15px;top:71px;width:168px;background:#30291ee8;border:2px solid #c39c53;border-radius:7px;padding:5px;color:#ffeecc;box-shadow:0 3px 0 #100f0c99;pointer-events:none}
+.minimap-art{position:relative;aspect-ratio:1672/941;background:url('/kingdom.webp') center/100% 100%;overflow:hidden;border:1px solid #9b7d4b}
+.minimap-viewport{position:absolute;border:1.5px solid #fff1bf;box-shadow:0 0 0 100px #16181050}
+#minimap-dot{position:absolute;width:8px;height:8px;border:2px solid #fff;background:#ffe366;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 4px #0e1c0d}
+.world-minimap small{display:block;text-align:center;font-size:10px;line-height:1.5}
+.world-dpad{display:none}
+@media(pointer:coarse),(max-width:760px){
+ .world-dpad{display:grid;position:absolute;z-index:5;bottom:115px;left:16px;grid-template-columns:repeat(3,36px);grid-template-rows:repeat(2,36px);gap:3px;touch-action:none}
+ .world-dpad button{font-size:16px;line-height:1;padding:0;color:#ffedc1;background:#3d301dcc;border:1px solid #d2aa65;border-radius:6px;user-select:none}
+ .world-dpad button:first-child{grid-column:2}.world-dpad button:nth-child(2){grid-column:1;grid-row:2}.world-dpad button:nth-child(3){grid-column:2;grid-row:2}.world-dpad button:nth-child(4){grid-column:3;grid-row:2}.world-dpad .dpad-enter{grid-column:3;grid-row:1;background:#6b4d26e8}
+ .world-minimap{right:7px;top:62px;width:113px;padding:3px}
+ .world-minimap small{font-size:9px}
+ .world-tip{bottom:82px;max-width:90vw}
+ .world-avatar{scale:1}
+ .world-marker span{display:inline}
+}

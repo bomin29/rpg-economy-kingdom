@@ -1,3 +1,4 @@
+import {MAP_RATIO,START,ENTRANCES,cameraFor,screenToWorld,minimapRect,worldDistance,canWalk,routeTo,moveToward} from './world-camera.mjs';
 import {GOODS,REGIONS,FOREIGN,initAdventure} from './adventure.mjs';
 import {BUILDINGS,buildingQuiz,ROLE,ROLES,RAID,newKingdom,createPlayer,apply,userView,day} from './rules.mjs';
 const $=s=>document.querySelector(s), app=$('#app'), dialog=$('#modal'), mb=$('#modal-body');
@@ -32,9 +33,9 @@ function close(){pendingGate=null;dialog.close()}
 function codeModal(title,code){modal(title,`<p>이 코드를 따로 보관하세요. 다른 기기에서도 코드를 입력하면 같은 기록에 접속할 수 있습니다.</p><div class="record">${esc(code)}</div><button class="primary" data-copy="${esc(code)}">코드 복사</button><p class="notice">이 코드는 개인 열쇠입니다. 교사 코드는 학생에게 공유하지 말고, 학생 코드는 해당 학생에게만 전달해 주세요. 분실 시 교사가 모험가 코드를 재발급할 수 있습니다.</p>`)}
 async function request(payload){const r=await fetch('/api/kingdom',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});let data;try{data=await r.json()}catch{throw Error('저장 서버가 연결되지 않았어요. Netlify Functions가 배포되었는지 확인해 주세요.')}if(!r.ok)throw Error(data.error||'서버 연결에 실패했어요.');return data}
 function saveDemo(){localStorage.setItem('rpg-demo-v1',JSON.stringify(demo))}
-function startDemo(){try{demo=JSON.parse(localStorage.getItem('rpg-demo-v1'))}catch{}if(!demo||demo.schema!==1){demo=newKingdom('햇살 왕국','DEMO');demo.stage=3;demo.treasury=180;const p=createPlayer(demo,'하늘');p.role='citizen';const m=createPlayer(demo,'별빛');m.role='merchant';createPlayer(demo,'초록').role='audit';saveDemo()}initAdventure(demo);demo.stage=3;actor='teacher';session={demo:true};view=userView(demo,actor);screen='home';render()}
-async function login(code,token){const r=await request({type:'view',code,token});session={code,token};sessionStorage.setItem('rpg-session-v1',JSON.stringify(session));view=r.view;screen='home';render();schedule()}
-async function create(name){const token=secret(),r=await request({type:'create',name,token});session={code:r.code,token};sessionStorage.setItem('rpg-session-v1',JSON.stringify(session));view=r.view;screen='home';render();schedule();codeModal('교사 접속 코드 발급 완료',r.code+'.'+token)}
+function startDemo(){stopMovement();pos={...START};try{demo=JSON.parse(localStorage.getItem('rpg-demo-v1'))}catch{}if(!demo||demo.schema!==1){demo=newKingdom('햇살 왕국','DEMO');demo.stage=3;demo.treasury=180;const p=createPlayer(demo,'하늘');p.role='citizen';const m=createPlayer(demo,'별빛');m.role='merchant';createPlayer(demo,'초록').role='audit';saveDemo()}initAdventure(demo);demo.stage=3;actor='teacher';session={demo:true};view=userView(demo,actor);screen='home';render()}
+async function login(code,token){stopMovement();pos={...START};const r=await request({type:'view',code,token});session={code,token};sessionStorage.setItem('rpg-session-v1',JSON.stringify(session));view=r.view;screen='home';render();schedule()}
+async function create(name){stopMovement();pos={...START};const token=secret(),r=await request({type:'create',name,token});session={code:r.code,token};sessionStorage.setItem('rpg-session-v1',JSON.stringify(session));view=r.view;screen='home';render();schedule();codeModal('교사 접속 코드 발급 완료',r.code+'.'+token)}
 function schedule(){clearInterval(syncTimer);syncTimer=setInterval(async()=>{if(!session||session.demo||busy||document.hidden||dialog.open||document.activeElement?.matches('input,select,textarea'))return;try{const r=await request({...session,type:'view'});if(r.view.revision!==view.revision){view=r.view;render()}}catch{}},12000)}
 async function act(a,{quiet=false}={}){
  if(busy)return false;busy=true;try{
@@ -49,7 +50,7 @@ async function go(id){
  const b=BUILDINGS.find(x=>x.id===id);
  if(b&&view.stage<b.stage){showToast('교사가 운영 단계를 변경하면 입장할 수 있어요.',true);return;}
  if(b&&!view.teacher&&!view.me.unlocked.includes(id)){try{if(!await act({type:'advVisit',id},{quiet:true}))return}catch(e){showToast(e.message,true);return}}
- screen=id;render();window.scrollTo(0,0);
+ if(id!=='home')stopMovement();screen=id;render();window.scrollTo(0,0);
 }
 function quiz(){const b=buildingQuiz(pendingGate,view.raid);modal('핵심 확인 퀴즈',`<div class="row">${pill(b.name)}${pill(view.me.unlocked.includes(b.id)?'복습':'정답 +5 XP','gold')}</div><h3>${esc(b.q)}</h3><div class="answers">${b.opts.map((x,i)=>`<button type="button" data-answer="${i}">${esc(x)}</button>`).join('')}</div><p class="error hide" id="quiz-error"></p>`)}
 const navItems=[{id:'home',name:'왕국 광장',icon:'🏡'},...BUILDINGS.map(b=>({...b,name:b.name})),{id:'bag',name:'나의 가방',icon:'🎒'},{id:'records',name:'활동 기록',icon:'📖'}];
@@ -86,17 +87,23 @@ section('왕국 설정',box('운영 단계 및 세율',form('settings',field('na
 (v.players.length?section('보상과 안전장치',`<div class="grid">${box('월급 · 행동 보상',form('reward',select('pid','모험가',names())+field('label','보상 사유','1인 1역 월급')+'<div class="form-grid">'+field('gold','골드',30,'number','min="0"')+field('xp','XP',20,'number','min="0"')+'</div>','보상 지급'))}${box('환경·질서 복구 부담금',form('burden',select('pid','모험가',names())+field('label','복구 사유')+field('amount','부담금',t.burden,'number','min="0"'),'부담금 기록'))}${box('기초 생활 지원',form('welfare',select('pid','모험가',names())+field('amount','지원 골드',20,'number','min="1"'),'국고에서 지원'))}</div>`):'')+
 section('길드 승인 요청',`<div class="card stack">${v.requests.filter(x=>x.status==='대기').map(r=>{const labels={item:'상품 등록',project:'사업 등록',import:'수입품 등록',policy:'경제 정책',mint:'골드 발행',interest:'이자 지급',settle:'투자 정산',corpTax:'법인세 납부',loan:'대출 승인'};return row(`<b>${esc(pname(r.by))} · ${esc(labels[r.type]||r.type)}</b><p class="small">${esc(Object.entries(r.data).map(([k,x])=>(k==='pid'?pname(x):x)).join(' / '))}</p>`,button('승인',{type:'requestReview',id:r.id,ok:true},'primary')+button('반려',{type:'requestReview',id:r.id,ok:false},'ghost'))}).join('')||empty('대기 중인 길드 요청이 없어요.')}</div>`)+section('기록 보관',box('왕국 데이터 내보내기','<p class="muted">접속 코드를 사용하여 기기를 바꾸더라도 같은 왕국 기록을 불러올 수 있습니다. 개인 접속 코드는 내보낸 파일에 포함하지 않습니다.</p><button class="secondary" data-export>기록 JSON 내보내기</button>'))}
 const MAP_POINTS=[
- ['quests','모험가 길드','📜',14,49],['mint','마법 탑','🔮',27,28],['treasury','왕궁 · 감사원','🏰',54,37],['bank','왕국 은행','🏦',83,43],['market','학생 시장','🏪',90,66],['shop','왕립 상단','👑',77,57],['homebase','나의 집','🏡',77,87],['trade','무역항','⚓',15,82],['fund','사업 길드','🛠️',33,48],['forest','정령의 숲','🌳',32,24],['mine','수정 광산','💎',66,20],['lake','달빛 호수','🐟',25,72],['valley','드래곤 계곡','🐉',65,51]];
-let pos={x:46,y:78},worldMove=null,worldTarget=null;
+ ['quests','모험가 길드','📜',14,49],['mint','마법 탑','🔮',27,28],['treasury','왕궁 · 감사원','🏰',54,37],['bank','왕국 은행','🏦',83,43],['market','학생 시장','🏪',90,66],['shop','왕립 상단','👑',77,57],['homebase','나의 집','🏡',77,87],['trade','무역항','⚓',15,82],['fund','사업 길드','🛠️',33,48],['forest','정령의 숲','🌳',30,35],['mine','수정 광산','💎',94,48],['lake','달빛 호수','🐟',25,63],['valley','드래곤 계곡','🐉',65,49]];
+let pos={...START},worldMove=null,worldTarget=null,camera=null,walkRoute=[],lastFrame=0;
+const moveKeys=new Set();let activeDirection=null,arriving=false;
+const DIRECTIONS={arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0],arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1]};
 const worldNav=(id,label)=>`<button class="game-tab" data-nav="${id}">${label}</button>`;
 function world(){
  const v=view,p=v.me;
  return `<div class="game-world" id="game-world" tabindex="0" aria-label="왕국 지도. 방향키 또는 땅 클릭으로 이동, E 키로 가까운 장소 입장">
-  <div class="world-back"></div>
-  <div class="world-shade"></div>
-  <div class="world-hud"><div class="player-hud"><span class="avatar-portrait">${v.teacher?'👑':'🧑🏻‍🌾'}</span><div><b>${v.teacher?'왕국의 국왕':esc(p.name)}</b><small>${v.teacher?'교사 시점':'Lv. '+(1+Math.floor(p.xp/100))+' · 모험가'}</small>${p?progress(p.xp%100,100,'gold'):''}</div></div><div class="world-money"><span>🪙 ${gold(p?.gold??v.enterprise)}</span><span>🏰 ${gold(v.treasury)}</span><span class="sync">${session.demo?'체험':'서버 저장'}</span></div></div>
+  <div class="world-scene" id="world-scene"><div class="world-back"></div>
+
   ${MAP_POINTS.map(([id,name,icon,x,y])=>`<button class="world-marker ${['forest','mine','lake','valley'].includes(id)?'region-marker':''}" style="left:${x}%;top:${y}%" data-world="${id}"><span>${icon}</span><b>${esc(name)}</b></button>`).join('')}
   <div class="world-avatar" id="world-avatar" style="left:${pos.x}%;top:${pos.y}%"><span class="player-ring"></span><canvas width="24" height="32" class="sprite" id="hero-sprite"></canvas><span class="pet-sprite">🐉</span><small>${v.teacher?'국왕':esc(p.name)}</small></div>
+  </div>
+  <div class="world-shade"></div>
+  <div class="world-hud"><div class="player-hud"><span class="avatar-portrait">${v.teacher?'👑':'🧑🏻‍🌾'}</span><div><b>${v.teacher?'왕국의 국왕':esc(p.name)}</b><small>${v.teacher?'교사 시점':'Lv. '+(1+Math.floor(p.xp/100))+' · 모험가'}</small>${p?progress(p.xp%100,100,'gold'):''}</div></div><div class="world-money"><span>🪙 ${gold(p?.gold??v.enterprise)}</span><span>🏰 ${gold(v.treasury)}</span><span class="sync">${session.demo?'체험':'서버 저장'}</span></div></div>
+  <div class="world-minimap" aria-label="왕국 미니맵"><div class="minimap-art"><div class="minimap-viewport" id="minimap-viewport"></div><span id="minimap-dot"></span></div><small>왕국 지도</small></div>
+  <div class="world-dpad" aria-label="이동 방향키"><button data-direction="arrowup" aria-label="위로 이동">▲</button><button data-direction="arrowleft" aria-label="왼쪽으로 이동">◀</button><button data-direction="arrowdown" aria-label="아래로 이동">▼</button><button data-direction="arrowright" aria-label="오른쪽으로 이동">▶</button><button class="dpad-enter" data-interact aria-label="장소 입장">E</button></div>
   <div class="world-tip" id="world-tip">방향키 / WASD · 장소를 클릭하여 이동 · E 입장</div>
   <div class="world-bottom"><div class="game-toolbar">${worldNav('bag','🎒 가방')}${worldNav('homebase','🐉 내 드래곤')}${worldNav('records','📖 장부')}${worldNav('quests','📜 의뢰')}${v.teacher?worldNav('admin','⚙ 교사 운영실'):''}</div><div class="game-toolbar">${session.demo?`<select id="demo-actor" aria-label="체험 시점"><option value="teacher" ${actor==='teacher'?'selected':''}>교사 시점</option>${demo.players.map(x=>`<option value="${x.id}" ${actor===x.id?'selected':''}>${esc(x.name)} 시점</option>`).join('')}</select>`:''}<button class="game-tab" data-refresh>↻</button><button class="game-tab" data-logout>나가기</button></div></div>
  </div>`;
@@ -106,11 +113,93 @@ function paintHero(){
  const rect=(x,y,w,h,color)=>{g.fillStyle=color;g.fillRect(x,y,w,h)};
  rect(5,3,14,12,'#362527');rect(8,1,9,3,'#362527');rect(6,8,12,8,'#e6b47f');rect(6,5,12,4,'#684330');rect(8,11,2,2,'#32242a');rect(14,11,2,2,'#32242a');rect(10,14,5,1,'#a35c46');rect(6,16,12,10,'#324c80');rect(4,17,4,8,'#9d3a36');rect(16,17,4,8,'#9d3a36');rect(5,24,14,2,'#664126');rect(7,26,4,4,'#302e3c');rect(13,26,4,4,'#302e3c');rect(6,30,6,2,'#3b2925');rect(12,30,6,2,'#3b2925');rect(10,19,4,3,'#e7c058');
 }
-function showPos(){const a=$('#world-avatar');if(a){a.style.left=pos.x+'%';a.style.top=pos.y+'%'}}
-function walkTo(id,x,y){if(!$('#world-avatar'))return;cancelAnimationFrame(worldMove);const start={...pos},beg=performance.now(),dist=Math.hypot(x-start.x,y-start.y),duration=Math.min(1300,Math.max(180,dist*16));worldTarget=id;$('#world-avatar').classList.add('walking');const tick=t=>{if(!$('#world-avatar'))return;const a=Math.min(1,(t-beg)/duration);pos={x:start.x+(x-start.x)*a,y:start.y+(y-start.y)*a};showPos();if(a<1)worldMove=requestAnimationFrame(tick);else{$('#world-avatar')?.classList.remove('walking');worldTarget=null;if(id)go(id)}};worldMove=requestAnimationFrame(tick)}
-function canWalk(x,y){return x>=6&&x<=95&&y>=24&&y<=92&&!(x<31&&y>69)&&!(x>65&&x<88&&y>79)&&!(x>37&&x<70&&y<33)}
-document.addEventListener('keydown',e=>{if(screen!=='home'||!session||dialog.open||e.target.matches('input,select,textarea'))return;const d={arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0],arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1]}[e.key.toLowerCase()];if(d){e.preventDefault();cancelAnimationFrame(worldMove);const x=pos.x+d[0]*1.3,y=pos.y+d[1]*1.8;if(canWalk(x,y)){pos={x,y};showPos()}return}if(e.key.toLowerCase()==='e'){const closest=MAP_POINTS.map(([id,, ,x,y])=>[id,Math.hypot(x-pos.x,y-pos.y)]).sort((a,b)=>a[1]-b[1])[0];if(closest[1]<13)go(closest[0]);else showToast('가까운 건물로 이동해 주세요.')}})
-document.addEventListener('click',e=>{const w=e.target.closest('[data-world]');if(w){const t=MAP_POINTS.find(m=>m[0]===w.dataset.world);walkTo(t[0],t[3],t[4]);return}if(e.target.closest('#game-world')&&!e.target.closest('button,select,.world-hud,.game-toolbar')){const r=$('#game-world').getBoundingClientRect(),x=100*(e.clientX-r.left)/r.width,y=100*(e.clientY-r.top)/r.height;if(canWalk(x,y))walkTo(null,x,y)}});
+function showPos(){
+ const a=$('#world-avatar'),scene=$('#world-scene'),viewport=$('#game-world');
+ if(!a||!scene||!viewport||!viewport.clientWidth)return;
+ camera=cameraFor(viewport.clientWidth,viewport.clientHeight,pos);
+ scene.style.width=camera.worldWidth+'px';scene.style.height=camera.worldHeight+'px';
+ scene.style.transform=`translate3d(${camera.offsetX}px,${camera.offsetY}px,0)`;
+ a.style.left=pos.x+'%';a.style.top=pos.y+'%';
+ const mini=$('#minimap-viewport'),dot=$('#minimap-dot');
+ if(mini){const r=minimapRect(camera);Object.assign(mini.style,{left:r.x+'%',top:r.y+'%',width:r.w+'%',height:r.h+'%'})}
+ if(dot){dot.style.left=pos.x+'%';dot.style.top=pos.y+'%'}
+ const near=closestPlace();
+ const tip=$('#world-tip');
+ if(tip)tip.textContent=near&&near.distance<7?'E · '+near.name+' 입장':'방향키 / WASD · 길을 클릭해 이동 · 가까이 가서 E';
+}
+function closestPlace(){
+ return MAP_POINTS.map(([id,name])=>({id,name,distance:worldDistance(pos,ENTRANCES[id])})).sort((a,b)=>a.distance-b.distance)[0];
+}
+function stopMovement(){moveKeys.clear();activeDirection=null;walkRoute=[];worldTarget=null;lastFrame=0;if(worldMove!=null)cancelAnimationFrame(worldMove);worldMove=null;$('#world-avatar')?.classList.remove('walking')}
+function interact(){
+ if(arriving)return;
+ const near=closestPlace();if(!near||near.distance>=7){showToast('가까운 건물이나 장소로 이동해 주세요.');return}
+ stopMovement();go(near.id);
+}
+function ensureMovement(){
+ if(worldMove==null){lastFrame=0;worldMove=requestAnimationFrame(moveFrame)}
+}
+function moveFrame(t){
+ worldMove=null;
+ if(screen!=='home'||!session||dialog.open||!$('#world-avatar')){stopMovement();return}
+ const dt=lastFrame?Math.min(.045,(t-lastFrame)/1000):.016;lastFrame=t;
+ const distance=dt*22;let dx=0,dy=0;
+ for(const key of moveKeys){const d=DIRECTIONS[key];if(d){dx+=d[0];dy+=d[1]}}
+ if(activeDirection){const d=DIRECTIONS[activeDirection];dx+=d[0];dy+=d[1]}
+ if(dx||dy){
+  walkRoute=[];worldTarget=null;
+  const mag=Math.hypot(dx,dy),next={x:pos.x+dx/mag*distance/MAP_RATIO,y:pos.y+dy/mag*distance};
+  if(canWalk(next))pos=next;
+  else if(canWalk({x:next.x,y:pos.y}))pos={x:next.x,y:pos.y};
+  else if(canWalk({x:pos.x,y:next.y}))pos={x:pos.x,y:next.y};
+ }else if(walkRoute.length){
+  let left=distance;
+  while(walkRoute.length&&left>0){
+   const dest=walkRoute[0],gap=worldDistance(pos,dest);
+   if(gap<=left){pos={...dest};walkRoute.shift();left-=gap}else{pos=moveToward(pos,dest,left);left=0}
+  }
+ }else{
+  $('#world-avatar')?.classList.remove('walking');
+  lastFrame=0;
+  const id=worldTarget;worldTarget=null;
+  if(id&&!arriving){arriving=true;Promise.resolve(go(id)).finally(()=>arriving=false)}
+  return;
+ }
+ $('#world-avatar')?.classList.add('walking');showPos();worldMove=requestAnimationFrame(moveFrame);
+}
+function walkTo(id,x,y){
+ if(!$('#world-avatar')||arriving)return;
+ stopMovement();
+ const target=id?ENTRANCES[id]:{x,y};
+ if(!target||!canWalk(target)){return}
+ worldTarget=id;walkRoute=routeTo(pos,target);
+ ensureMovement();
+}
+document.addEventListener('keydown',e=>{
+ if(screen!=='home'||!session||dialog.open||e.target.matches?.('input,select,textarea')||e.ctrlKey||e.metaKey||e.altKey)return;
+ const key=e.key.toLowerCase();
+ if(DIRECTIONS[key]){e.preventDefault();if(arriving)return;walkRoute=[];worldTarget=null;moveKeys.add(key);ensureMovement();return}
+ if(key==='e'&&!e.repeat){e.preventDefault();interact()}
+});
+document.addEventListener('keyup',e=>{moveKeys.delete(e.key.toLowerCase())});
+window.addEventListener('blur',stopMovement);
+window.addEventListener('resize',()=>{if(screen==='home')showPos()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopMovement()});
+document.addEventListener('pointerdown',e=>{
+ const d=e.target.closest('[data-direction]');if(!d||!$('#world-avatar'))return;
+ e.preventDefault();d.setPointerCapture?.(e.pointerId);walkRoute=[];worldTarget=null;activeDirection=d.dataset.direction;ensureMovement();
+});
+document.addEventListener('pointerup',()=>{activeDirection=null});
+document.addEventListener('pointercancel',()=>{activeDirection=null});
+document.addEventListener('click',e=>{
+ const w=e.target.closest('[data-world]');if(w){walkTo(w.dataset.world);return}
+ if(e.target.closest('[data-interact]')){interact();return}
+ const viewport=e.target.closest('#game-world');
+ if(viewport&&camera&&!e.target.closest('button,select,.world-hud,.game-toolbar,.world-minimap,.world-dpad,.world-tip')){
+  const r=viewport.getBoundingClientRect(),target=screenToWorld(camera,e.clientX-r.left,e.clientY-r.top);
+  if(canWalk(target))walkTo(null,target.x,target.y);
+ }
+});
 const itemTitle=id=>GOODS[id]?.icon+' '+GOODS[id]?.name;
 const goodsCount=(p,id)=>p?.adventure?.bag?.[id]||0;
 const shopTotal=price=>price+Math.floor(price*view.settings.vat/100);
@@ -127,11 +216,12 @@ function newBag(){if(view.teacher)return royalShop();const p=view.me;return head
 function newTrade(){const v=view;return header('⚓','왕국 무역항','외부의 가상 왕국과 왕립 상단이 거래합니다.')+`<div class="trade-hero"><h2>바다 너머의 왕국</h2><p>환율 1 외국화 = ${gold(v.settings.exchange)} · 관세 ${v.settings.tariff}%</p></div>`+section('교역 왕국',`<div class="item-grid">${FOREIGN.map(f=>`<div class="item-tile"><span>${GOODS[f.id].icon}</span><b>${f.name}</b><small>${GOODS[f.id].name} · ${f.foreign} 외국화</small><small>1개 수입 원가 ${gold(f.foreign*v.settings.exchange+Math.floor(f.foreign*v.settings.exchange*v.settings.tariff/100))}</small>${v.teacher?form('advImport',field('qty','수입 수량',5,'number','min="1" max="1000"'),'수입',{id:f.id}):'<small>왕립 상단에서 수입 상품 구매 가능</small>'}</div>`).join('')}</div>`)+(v.teacher?box('왕립 상단 운영 자금',`<div class="row">${metric('왕립 상단 금고',gold(v.enterprise))}${metric('국고',gold(v.treasury))}</div>${form('advFundRoyal',field('amount','모의 운영 자금 발행',200,'number','min="1"'),'운영 자금 지급')}`):btn('왕립 상단으로','shop','primary'))+section('무역 기록',table(['왕국','상품','수량','금액','관세'],v.adventure.tradeLog.map(t=>[esc(t.kingdom),esc(GOODS[t.goods]?.name||'운영 자금'),t.qty,gold(t.base),gold(t.tax)])))}
 function newQuests(){const v=view,p=v.me;return header('📜','모험가 길드','일일 퀘스트와 현실 활동의 보상을 받아요.')+section('오늘의 의뢰',`<div class="grid">${v.quests.map(q=>{const c=p&&v.claims.find(c=>c.qid===q.id&&c.day===day()&&c.status!=='반려');return box(q.name,`<p>${esc(q.description||q.kind)}</p><div class="row">${pill('+'+gold(q.gold),'gold')}${pill('실수령 '+gold(q.gold-Math.floor(q.gold*v.settings.incomeTax/100)))}${pill(q.xp+' XP')}</div>${v.teacher?button('삭제',{type:'removeQuest',id:q.id},'ghost'):c?pill(c.status):q.mode==='quiz'?form('claim',select('response','정답 선택',q.options.map(x=>[x,x])),'도전',{id:q.id}):q.mode==='written'?form('claim',textarea('response','나의 생각 또는 수행 기록'),'제출',{id:q.id}):button('수행 완료 신청',{type:'claim',id:q.id},'primary')}`)}).join('')||empty('오늘의 의뢰가 없어요.')}</div>`)+(v.teacher?section('교사 퀘스트 관리',`<div class="grid">${box('승인 대기',v.claims.filter(c=>c.status==='대기').map(c=>row('<b>'+esc(pname(c.pid))+' · '+esc(c.name)+'</b><p>'+esc(c.response||'수행 완료 신청')+'</p>',button('승인',{type:'claimReview',id:c.id,ok:true},'primary')+button('반려',{type:'claimReview',id:c.id,ok:false}))).join('')||empty('대기 중인 의뢰가 없어요.'))}${box('자유 퀘스트 등록',form('addQuest',field('name','퀘스트 이름')+textarea('description','NPC의 의뢰 내용')+select('mode','완료 방식',[['manual','교사 승인'],['written','서술형 · 교사 승인'],['quiz','객관식 자동 채점']])+field('kind','분류','일일 퀘스트')+field('gold','골드 보상',30,'number','min="0"')+field('xp','경험치',10,'number','min="0"')+'<label>객관식 선택지 | 로 구분 (객관식일 때만)</label><input name="options" placeholder="예: 수입|수출|저축"><label>객관식 정답 (선택지 중 하나)</label><input name="answer" placeholder="수입">','등록'))}</div>`):'')+section('수행 기록',table(['날짜','의뢰','상태'],v.claims.slice(0,60).map(c=>[esc(c.day),esc((v.teacher?pname(c.pid)+' · ':'')+c.name),esc(c.status)])))}
 function gameShell(content){
- if(screen==='home'){app.innerHTML=world();paintHero();return}
+ if(screen==='home'){app.innerHTML=world();paintHero();showPos();return}
+ stopMovement();
  app.innerHTML=`<div class="game-interior"><header class="interior-bar"><button class="game-tab" data-nav="home">← 왕국 지도</button><b>🐉 ${esc(view.name)}</b><div class="row">${view.me?pill('🪙 '+gold(view.me.gold),'gold'):pill('교사 운영')}${session.demo?`<select id="demo-actor" aria-label="체험 시점"><option value="teacher" ${actor==='teacher'?'selected':''}>교사 시점</option>${demo.players.map(x=>`<option value="${x.id}" ${actor===x.id?'selected':''}>${esc(x.name)} 시점</option>`).join('')}</select>`:''}<button class="game-tab" data-refresh>↻</button></div></header><main class="interior-content">${content}</main><nav class="interior-nav">${worldNav('home','🗺 지도')}${worldNav('homebase','🐉 집')}${worldNav('market','🏪 시장')}${worldNav('shop','👑 상단')}${worldNav('bag','🎒 가방')}${worldNav('quests','📜 퀘스트')}${view.teacher?worldNav('admin','⚙ 운영실'):''}</nav></div>`;
 }
 const pages={home:world,quests:newQuests,shop:royalShop,treasury,bank,fund,trade:newTrade,mint,raid,bag:newBag,records,admin:()=>admin()+section('모험 설정',box('일일 채집 한도',form('advLimit',field('limit','학생당 탐험 횟수',view.adventure.gatherLimit,'number','min="1" max="100"'),'저장'))),homebase:house,market,...Object.fromEntries(Object.keys(REGIONS).map(id=>[id,()=>regionPage(id)]))};
-function render(){fieldSeq=0;if(!session||!view){authRender();return}if(screen==='admin'&&!view.teacher||BUILDINGS.some(b=>b.id===screen&&view.stage<b.stage))screen='home';gameShell(screen==="home"?"":pages[screen]())}
+function render(){fieldSeq=0;if(!session||!view){stopMovement();authRender();return}if(screen==='admin'&&!view.teacher||BUILDINGS.some(b=>b.id===screen&&view.stage<b.stage))screen='home';gameShell(screen==="home"?"":pages[screen]())}
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
  if(b.hasAttribute('data-close'))return close();
  if(b.dataset.authTab){authMode=b.dataset.authTab;render();return}
@@ -145,7 +235,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
  if(b.dataset.answer!==undefined){const id=pendingGate;if(!id)return;try{const ok=await act({type:'quiz',id,answer:Number(b.dataset.answer)},{quiet:true});if(ok){close();screen=id;render();window.scrollTo(0,0);showToast('교과 지식 확인 완료!')}}catch(err){const el=$('#quiz-error');el.textContent=err.message;el.classList.remove('hide')}return}
  if(b.dataset.act){let a=JSON.parse(b.dataset.act);if(a.type==='resetCode'){if(session.demo){showToast('체험에서는 개인 코드를 발급하지 않습니다.',true);return}modal('모험가 코드 재발급',`<p>기존 접속 코드는 사용할 수 없게 됩니다. 기록은 유지됩니다.</p>${button('재발급하기',{...a,type:'resetConfirmed'},'primary')}`);return}if(a.type==='resetConfirmed'){const token=secret();if(await act({...a,type:'resetCode',secret:token})){codeModal('새 모험가 접속 코드',session.code+'.'+token)}return}await act(a)}
 });
-document.addEventListener('change',async e=>{if(e.target.id==='demo-actor'){actor=e.target.value;view=userView(demo,actor);screen='home';render();return}if(e.target.dataset.rolePid)await act({type:'role',pid:e.target.dataset.rolePid,value:e.target.value})});
+document.addEventListener('change',async e=>{if(e.target.id==='demo-actor'){stopMovement();pos={...START};actor=e.target.value;view=userView(demo,actor);screen='home';render();return}if(e.target.dataset.rolePid)await act({type:'role',pid:e.target.dataset.rolePid,value:e.target.value})});
 document.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();if(busy)return;const a={type:f.dataset.form,...JSON.parse(f.dataset.extra||'{}'),...Object.fromEntries(new FormData(f))};const submit=f.querySelector('button[type=submit]');submit.disabled=true;try{
  if(a.type==='join'){busy=true;const [code,token,...rest]=a.access.trim().split('.');if(rest.length||!code||!token)throw Error('왕국코드.개인코드 형식으로 입력해 주세요.');await login(code.toUpperCase(),token.toLowerCase());}
  else if(a.type==='create'){busy=true;await create(a.name)}
