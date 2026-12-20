@@ -18,6 +18,13 @@ export const PLACES=[
  {id:'valley',name:'드래곤 계곡',x:114,y:62,w:6,h:4,sign:'dragon',portal:true},
  {id:'raid',name:'왕국 수호대',x:39,y:16,w:9,h:7,roof:'#71615a',sign:'shield'}
 ];
+export const INTRO_PLACES=[
+ {id:'intro-home',name:'마루의 집',x:7,y:22,w:9,h:7,roof:'#526e59',sign:'home',asset:'cottage'},
+ {id:'intro-work',name:'목공방',x:20,y:19,w:10,h:8,roof:'#84554b',sign:'hammer',asset:'guild'},
+ {id:'intro-market',name:'시장',x:35,y:22,w:10,h:8,roof:'#8a6650',sign:'goods',asset:'market'},
+ {id:'intro-bank',name:'은행',x:35,y:7,w:10,h:8,roof:'#666d78',sign:'bank',asset:'bank'},
+ {id:'intro-hall',name:'마을 회관',x:12,y:7,w:12,h:9,roof:'#776b59',sign:'crown',asset:'bank'}
+];
 const rand=(x,y,s=0)=>{let n=(Math.imul(x+31,374761393)^Math.imul(y+91,668265263)^Math.imul(s+1,1442695041))>>>0;n=Math.imul(n^(n>>>13),1274126177)>>>0;return ((n^(n>>>16))>>>0)/4294967296};
 export const noise=rand;
 const tileCenter=(x,y)=>({x:(x+.5)*TILE,y:(y+.5)*TILE});
@@ -44,10 +51,11 @@ function makeWorld(){
  path(m,[[91,50],[103,55],[116,66]],2);
  path(m,[[39,76],[40,85],[30,89],[22,87]],1);
  for(const p of PLACES){
-  const doorX=Math.floor(p.x+p.w/2),doorY=p.y+p.h;
+  const doorX=Math.floor(p.x+p.w*(['market','shop','trade','intro-market'].includes(p.id)?.76:.5)),doorY=p.y+p.h;
   path(m,[[doorX,doorY],[doorX,doorY+3]],1);
   setRect(m,p.x,p.y+1,p.w,p.h-1,'grass',true);
-  const o={...p,kind:p.portal?'portal':'building',x:p.x*TILE,y:p.y*TILE,w:p.w*TILE,h:p.h*TILE,foot:(p.y+p.h)*TILE};
+  const asset=({quests:'guild',homebase:'cottage',market:'market',shop:'market',bank:'bank',fund:'guild',trade:'market',raid:'guild',mint:'tower'})[p.id];
+  const o={...p,asset,kind:p.portal?'portal':'building',x:p.x*TILE,y:p.y*TILE,w:p.w*TILE,h:p.h*TILE,foot:(p.y+p.h)*TILE};
   m.objects.push(o);
   const center=tileCenter(doorX,doorY);m.interact.push({id:p.id,name:p.name,kind:'door',x:center.x,y:center.y,building:o});
  }
@@ -72,7 +80,37 @@ function makeWorld(){
  for(const p of PLACES.filter(p=>!p.portal)){m.objects.push(obj('barrel',(p.x+.8)*TILE,(p.y+p.h+.5)*TILE));if(p.w>9)m.objects.push(obj('crate',(p.x+p.w-.8)*TILE,(p.y+p.h+.5)*TILE))}
  border(m);return m;
 }
+function makeIntroTown(){
+ const m=newMap(52,37,'world');m.spawn=tileCenter(15,30);
+ path(m,[[6,31],[16,31],[26,29],[40,31],[47,29]],2);
+ path(m,[[26,29],[27,15],[31,15],[40,17],[40,31]],2);
+ path(m,[[17,16],[17,19],[27,19]],1);
+ for(const p of INTRO_PLACES){
+  const doorX=Math.floor(p.x+p.w*(['market','shop','trade','intro-market'].includes(p.id)?.76:.5)),doorY=p.y+p.h;path(m,[[doorX,doorY],[doorX,doorY+3]],1);
+  setRect(m,p.x,p.y+1,p.w,p.h-1,'grass',true);
+  const b={...p,kind:'building',x:p.x*TILE,y:p.y*TILE,w:p.w*TILE,h:p.h*TILE,foot:(p.y+p.h)*TILE};m.objects.push(b);
+  const xy=tileCenter(doorX,doorY);m.interact.push({kind:'door',id:p.id,name:p.name,...xy,building:b});
+  m.objects.push(obj('barrel',(p.x+.8)*TILE,(p.y+p.h+.3)*TILE),obj('flowers',(p.x+p.w-1)*TILE,(p.y+p.h+.6)*TILE,{variant:.43}));
+ }
+ addNPC(m,'maru','목수 마루',16,30,'#806044',{primary:true,companion:true});
+ addNPC(m,'baker','빵집 주민',32,31,'#955d51');
+ addNPC(m,'guard','마을 순찰대',29,17,'#68727c');
+ m.objects.push(obj('well',21*TILE,32*TILE),obj('stall',34*TILE,21*TILE,{variant:0}),obj('stall',46*TILE,25*TILE,{variant:1}),obj('fence',6*TILE,24*TILE,{w:5*TILE}));
+ for(let y=2;y<m.h-2;y+=2)for(let x=2;x<m.w-2;x+=2){
+  if(m.ground[y][x]!=='grass'||m.solid[y][x])continue;
+  if(m.objects.some(o=>o.kind==='building'?x*TILE>o.x-18&&x*TILE<o.x+o.w+16&&y*TILE>o.y-32&&y*TILE<o.y+o.h+8:Math.hypot(o.x-x*TILE,o.y-y*TILE)<40))continue;
+  const n=rand(x,y,24);if(n<.14||((x<5||x>48||y<5)&&n<.53)){m.objects.push(obj('tree',(x+.5)*TILE,(y+.9)*TILE,{variant:rand(x,y,11)}));m.solid[y][x]=true}
+  else if(n>.54)m.objects.push(obj(n>.77?'flowers':'shrub',(x+.5)*TILE,(y+.8)*TILE,{variant:rand(x,y,8)}));
+ }
+ border(m);return m;
+}
 const roomThemes={
+ 'intro-home':{floor:'wood',wall:'#75745e',rug:'#765c49',npcs:[['intro-family','목수 마루','#806044'],['intro-neighbor','이웃 주민','#81616d']],furniture:['bed','desk','chest','lamp','plant']},
+ 'intro-work':{floor:'wood',wall:'#79604a',rug:'#82714d',npcs:[['intro-carpenter','목공방 장인 벤','#735c45'],['intro-helper','수습 장인','#6a7862']],furniture:['workbench','desk','crate','lamp','barrel']},
+ 'intro-market':{floor:'stone',wall:'#8b7053',rug:'#8a6553',npcs:[['intro-merchant','시장 상인 소피','#8a6c47'],['intro-trader','무역 상인','#6b7982']],furniture:['goods','goods','barrel','lamp','shelf']},
+ 'intro-bank':{floor:'stone',wall:'#777c76',rug:'#62788b',npcs:[['intro-banker','금고지기 에린','#667d86'],['intro-accountant','은행 직원','#766e51']],furniture:['vault','desk','books','lamp','shelf']},
+ 'intro-hall':{floor:'stone',wall:'#76675a',rug:'#82534e',npcs:[['intro-mayor','마을 재무관 로라','#785c77'],['intro-auditor','마을 감사관','#876e48']],furniture:['throne','desk','books','lamp','bench']},
+
  quests:{floor:'wood',wall:'#72594b',rug:'#79594e',npcs:[['guildmaster','길드장 로웬','#785743'],['questkeeper','의뢰 담당자','#586e56']],furniture:['books','desk','shelf','lamp','bench']},
  homebase:{floor:'wood',wall:'#6c7159',rug:'#667a59',npcs:[['caretaker','드래곤 조련사','#53785c'],['homekeeper','집 관리인','#98734e']],furniture:['bed','chest','shelf','lamp','plant']},
  market:{floor:'wood',wall:'#8b7053',rug:'#8c7154',npcs:[['merchant','시장 상인 마르코','#8e6b46'],['artisan','제작 장인','#6f7769']],furniture:['goods','desk','barrel','crate','shelf']},
@@ -98,7 +136,7 @@ function makeRoom(id){
  for(const [x,y,w] of [[4,5,4],[19,6,7],[3,12,4],[22,12,4]])setRect(m,x,y,w,1,th.floor,true);
  addNPC(m,th.npcs[0][0],th.npcs[0][1],12,8,th.npcs[0][2],{primary:true});
  addNPC(m,th.npcs[1][0],th.npcs[1][1],21,10,th.npcs[1][2]);
- if(id==='homebase')m.objects.push(obj('pet',8*TILE,9*TILE,{variant:.3}));
+ if(id==='homebase'||id==='intro-home')m.objects.push(obj('pet',8*TILE,9*TILE,{variant:.3}));
  const exit=tileCenter(15,19);m.interact.push({kind:'exit',id:'exit',name:'왕국으로',x:exit.x,y:exit.y});m.objects.push(obj('exit',exit.x,exit.y));
  border(m);return m;
 }
@@ -115,7 +153,7 @@ function makeRegion(id){
  const e=tileCenter(27,40);m.interact.push({kind:'exit',id:'exit',name:'왕국으로',x:e.x,y:e.y});m.objects.push(obj('exit',e.x,e.y));
  border(m);return m;
 }
-export const buildMap=id=>id==='world'?makeWorld():Object.hasOwn(regionGoods,id)?makeRegion(id):makeRoom(id);
+export const buildMap=id=>id==='intro-town'?makeIntroTown():id==='world'?makeWorld():Object.hasOwn(regionGoods,id)?makeRegion(id):makeRoom(id);
 export function walkable(m,x,y){const tx=Math.floor(x/TILE),ty=Math.floor(y/TILE);return ty>=0&&tx>=0&&ty<m.h&&tx<m.w&&!m.solid[ty][tx]}
 export function findPath(m,from,to){
  const sx=Math.floor(from.x/TILE),sy=Math.floor(from.y/TILE),tx=Math.floor(to.x/TILE),ty=Math.floor(to.y/TILE);

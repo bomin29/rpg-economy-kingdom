@@ -180,3 +180,12 @@ body{background:#181d19}
  .pixel-prompt{bottom:20px;left:auto;right:12px;transform:none;font-size:12px;max-width:54vw;overflow:hidden;text-overflow:ellipsis}
  .pixel-dialogue{bottom:13px;padding:11px;width:calc(100% - 18px)}.pixel-dialogue p{font-size:14px}.pixel-choice{padding:7px 10px;font-size:12px}.pixel-side{right:7px;top:46px}
 }
+.pixel-time{align-self:stretch;display:flex;align-items:center;padding:0 11px;border:2px solid #917856;background:#494335;color:#e6c792;box-shadow:0 2px #27291f;font-size:12px;letter-spacing:.05em}
+.pixel-time[hidden],.pixel-tools button[hidden]{display:none!important}
+/* Faces use crops from the very same sprites as the map. */
+.pixel-portrait,.npc-face{background-image:url('./characters.webp');background-repeat:no-repeat;background-size:530px 265px;background-position:-50px -2px;color:transparent!important}
+.pixel-portrait,.npc-face[data-portrait="down"]{background-position:-50px -2px}
+.npc-face[data-portrait="maru"]{background-position:-50px -134px}
+.npc-face[data-portrait="woman"]{background-position:-182px -134px}
+.npc-face[data-portrait="banker"]{background-position:-315px -135px}
+.npc-face[data-portrait="official"]{background-position:-447px -135px}

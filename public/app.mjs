@@ -1,6 +1,8 @@
+import {portraitKey} from './pixel-art.mjs';
+import {PROLOGUE,prologueState,prologueActive,prologueGoal,prologueDialogue} from './prologue.mjs';
 import {createPixelGame} from './pixel-engine.mjs';
-import {PLACES,buildMap,TILE} from './pixel-maps.mjs';
-import {JOURNEY,journeyStep,isUnlocked,TALK_STEP} from './journey.mjs';
+import {PLACES,INTRO_PLACES,buildMap,TILE} from './pixel-maps.mjs';
+import {JOURNEY,journeyStep,isUnlocked,TALK_STEP,phaseName,dailyUnlocked,cooperativeUnlocked} from './journey.mjs';
 import {GOODS,REGIONS,FOREIGN,initAdventure} from './adventure.mjs';
 import {BUILDINGS,buildingQuiz,ROLE,ROLES,RAID,newKingdom,createPlayer,apply,userView,day} from './rules.mjs';
 const $=s=>document.querySelector(s), app=$('#app'), dialog=$('#modal'), mb=$('#modal-body');
@@ -90,11 +92,13 @@ function admin(){const v=view,t=v.settings;return header('⚙️','교사 운영
 section('왕국 설정',box('운영 단계 및 세율',form('settings',field('name','왕국 이름',v.name)+select('stage','콘텐츠 해금 단계',[[1,'1단계 · 가계, 기업, 정부'],[2,'2단계 · 은행, 투자회사 추가'],[3,'3단계 · 무역, 중앙은행, 레이드 추가']],v.stage)+'<div class="form-grid">'+field('goal','축제 목표 골드',t.goal,'number','min="1"')+field('festival','축제 이름',t.festival)+field('startGold','신규 학생 기본 골드',t.startGold,'number','min="0"')+[['incomeTax','소득세'],['vat','부가가치세'],['interestTax','이자소득세'],['corpTax','법인세'],['investmentTax','투자수익세'],['tariff','관세'],['interest','예금 이자율'],['loanRate','대출 이자율']].map(([k,l])=>field(k,l+'(%)',t[k],'number','min="0" max="50"')).join('')+field('burden','복구 부담금 기본값',t.burden,'number','min="0"')+field('pollution','현재 오염 지수(0~100)',v.pollution||0,'number','min="0" max="100"')+'</div>','설정 저장')))+
 (v.players.length?section('보상과 안전장치',`<div class="grid">${box('월급 · 행동 보상',form('reward',select('pid','모험가',names())+field('label','보상 사유','1인 1역 월급')+'<div class="form-grid">'+field('gold','골드',30,'number','min="0"')+field('xp','XP',20,'number','min="0"')+'</div>','보상 지급'))}${box('환경·질서 복구 부담금',form('burden',select('pid','모험가',names())+field('label','복구 사유')+field('amount','부담금',t.burden,'number','min="0"'),'부담금 기록'))}${box('기초 생활 지원',form('welfare',select('pid','모험가',names())+field('amount','지원 골드',20,'number','min="1"'),'국고에서 지원'))}</div>`):'')+
 section('길드 승인 요청',`<div class="card stack">${v.requests.filter(x=>x.status==='대기').map(r=>{const labels={item:'상품 등록',project:'사업 등록',import:'수입품 등록',policy:'경제 정책',mint:'골드 발행',interest:'이자 지급',settle:'투자 정산',corpTax:'법인세 납부',loan:'대출 승인'};return row(`<b>${esc(pname(r.by))} · ${esc(labels[r.type]||r.type)}</b><p class="small">${esc(Object.entries(r.data).map(([k,x])=>(k==='pid'?pname(x):x)).join(' / '))}</p>`,button('승인',{type:'requestReview',id:r.id,ok:true},'primary')+button('반려',{type:'requestReview',id:r.id,ok:false},'ghost'))}).join('')||empty('대기 중인 길드 요청이 없어요.')}</div>`)+section('기록 보관',box('왕국 데이터 내보내기','<p class="muted">접속 코드를 사용하여 기기를 바꾸더라도 같은 왕국 기록을 불러올 수 있습니다. 개인 접속 코드는 내보낸 파일에 포함하지 않습니다.</p><button class="secondary" data-export>기록 JSON 내보내기</button>'))}
-let pixelGame=null,pixelIdentity='',talk=null,npcActivity=null,objectiveOpen=false;
+let pixelGame=null,pixelIdentity='',talk=null,npcActivity=null,objectiveOpen=false,pendingFollow=null;
 const introPlayers=new Set();
 const journey=()=>journeyStep(view?.me),teacherView=()=>!!view?.teacher;
-const stageAllowed=id=>{const b=BUILDINGS.find(x=>x.id===id);return (!b||view.stage>=b.stage)&&isUnlocked(id,journey(),teacherView())};
-function destroyPixel(){pixelGame?.destroy();pixelGame=null;pixelIdentity='';talk=null;objectiveOpen=false;npcActivity=null}
+const inPrologue=()=>!view?.teacher&&!!view?.me&&prologueActive(view.me);
+const goal=()=>inPrologue()?prologueGoal(view.me):JOURNEY[journey()];
+const stageAllowed=id=>{if(inPrologue())return id===goal()?.target; if(id==='raid'&&!teacherView()&&!cooperativeUnlocked(journey()))return false;const b=BUILDINGS.find(x=>x.id===id);return (!b||view.stage>=b.stage)&&isUnlocked(id,journey(),teacherView())};
+function destroyPixel(){pixelGame?.destroy();pixelGame=null;pixelIdentity='';talk=null;objectiveOpen=false;npcActivity=null;pendingFollow=null}
 function stopMovement(){pixelGame?.stop()}
 const worldNav=(id,label)=>`<button class="game-tab" data-nav="${id}">${label}</button>`;
 function pixelIdentityKey(){return session.demo?'demo:'+actor:session.code+':'+(view.teacher?'teacher':view.me?.id)}
@@ -104,56 +108,62 @@ function pixelShell(){
  if(fresh){
   destroyPixel();pixelIdentity=key;
   app.innerHTML=`<main class="pixel-game" id="pixel-game"><canvas id="pixel-canvas" tabindex="0" aria-label="드래곤 왕국 탐험 지도. 방향키 또는 클릭으로 이동하고 E 키로 대화하세요."></canvas>
-   <div class="pixel-hud"><div class="pixel-player"><span class="pixel-portrait">◆</span><div><b id="pixel-player-name"></b><div class="pixel-xp"><i id="pixel-xp-fill"></i></div></div></div><div class="pixel-wallet"><span class="coin-icon">G</span><b id="pixel-gold"></b></div></div>
+   <div class="pixel-hud"><div class="pixel-player"><span class="pixel-portrait">◆</span><div><b id="pixel-player-name"></b><div class="pixel-xp"><i id="pixel-xp-fill"></i></div></div></div><div class="pixel-wallet"><span class="coin-icon">G</span><b id="pixel-gold"></b></div><div id="pixel-time" class="pixel-time" hidden></div></div>
    <div class="pixel-tools">${iconButton('◈','현재 모험 의뢰','objective')}${iconButton('▤','지도 보기','map')}${iconButton('▣','나의 가방','bag')}${iconButton('☰','메뉴','menu')}</div>
    <button id="pixel-prompt" class="pixel-prompt" data-pixel="interact" hidden></button>
    <div class="pixel-touch"><button data-pixel-dir="arrowup" aria-label="위로 이동">▲</button><button data-pixel-dir="arrowleft" aria-label="왼쪽으로 이동">◀</button><button data-pixel-dir="arrowdown" aria-label="아래로 이동">▼</button><button data-pixel-dir="arrowright" aria-label="오른쪽으로 이동">▶</button></div>
    <div id="pixel-dialogue" class="pixel-dialogue" hidden></div><aside id="pixel-side" class="pixel-side" hidden></aside>
    <div class="pixel-scene-caption" id="pixel-scene-caption"></div>
   </main>`;
-  pixelGame=createPixelGame($('#pixel-canvas'),{teacher:teacherView,hasPet:()=>!view.teacher&&journey()>=3,isPaused:()=>!!talk||dialog.open||objectiveOpen,resourceName:id=>GOODS[id]?.name,onPrompt:txt=>{const el=$('#pixel-prompt');if(el){el.textContent=txt;el.hidden=!txt||!!talk||objectiveOpen}},onScene:id=>{const el=$('#pixel-scene-caption');if(el){el.textContent=id==='world'?view.name:PLACES.find(x=>x.id===id)?.name||'';el.classList.remove('show');void el.offsetWidth;el.classList.add('show')}},isTarget:(scene,o)=>{
-   if(view.teacher)return false;const goal=JOURNEY[journey()]?.target;
-   if(scene==='world')return o.kind==='npc'&&o.id==='guide'&&goal==='guide'||o.kind==='door'&&o.id===goal;
-   return goal===scene&&(o.kind==='npc'&&o.primary||scene==='forest'&&o.kind==='resource'&&journey()===4);
-  },onInteract:handlePixelInteraction});
-  if(!view.teacher&&journey()===0&&!introPlayers.has(key)){introPlayers.add(key);const guide=pixelGame.map.interact.find(o=>o.id==='guide');if(guide)startNPC(guide,'world')}
+  pixelGame=createPixelGame($('#pixel-canvas'),{initialScene:inPrologue()?'intro-town':'world',timeOfDay:()=>inPrologue()?goal()?.time:null,companion:()=>inPrologue()&&prologueState(view.me).step>0,teacher:teacherView,hasPet:()=>!inPrologue()&&!view.teacher&&journey()>=3,isPaused:()=>!!talk||dialog.open||objectiveOpen,resourceName:id=>GOODS[id]?.name,onPrompt:txt=>{const el=$('#pixel-prompt');if(el){el.textContent=txt;el.hidden=!txt||!!talk||objectiveOpen}},onScene:id=>{const el=$('#pixel-scene-caption');if(el){el.textContent=id==='world'?view.name:[...PLACES,...INTRO_PLACES].find(x=>x.id===id)?.name||(id==='intro-town'?'마루의 마을':'');el.classList.remove('show');void el.offsetWidth;el.classList.add('show')}},isTarget:(scene,o)=>{
+   if(view.teacher)return false;const j=goal(),target=j?.target;
+   if(inPrologue())return scene==='intro-town'?(o.id===target):(scene===target&&o.id===j.npc);
+   if(scene==='world')return o.kind==='npc'&&o.id==='guide'&&target==='guide'||o.kind==='door'&&o.id===target;
+   return target===scene&&(o.kind==='npc'&&(j.npc?o.id===j.npc:o.primary)||scene==='forest'&&o.kind==='resource'&&journey()===4);
+  },onExit:()=>{if(pendingFollow)continueFollow(pendingFollow)},onInteract:handlePixelInteraction});
+  if(inPrologue()&&prologueState(view.me).step===0){startNPC(pixelGame.map.interact.find(o=>o.id==='maru'),'intro-town')}else if(!inPrologue()&&!view.teacher&&journey()===0&&!introPlayers.has(key)){introPlayers.add(key);const guide=pixelGame.map.interact.find(o=>o.id==='guide');if(guide)startNPC(guide,'world')}
  }
- const p=view.me;$('#pixel-player-name').textContent=view.teacher?'국왕':p.name+' Lv.'+(1+Math.floor(p.xp/100));
- $('#pixel-xp-fill').style.width=(p?p.xp%100:100)+'%';$('#pixel-gold').textContent=n(p?.gold??view.enterprise);
+ const p=view.me,a=prologueState(p),intro=inPrologue();$('#pixel-player-name').textContent=intro?'마루의 하루':view.teacher?'국왕':p.name+' Lv.'+(1+Math.floor(p.xp/100));
+ $('#pixel-xp-fill').style.width=(intro?a.step/PROLOGUE.length*100:p?p.xp%100:100)+'%';$('#pixel-gold').textContent=n(intro?a.wallet:p?.gold??view.enterprise);
+ const time=$('#pixel-time');time.hidden=!intro;time.textContent=intro?prologueGoal(p).time:'';const bag=$('[data-pixel="bag"]');if(bag)bag.hidden=intro;
  if(npcActivity&&dialog.open)renderNPCActivity();
  if(talk)drawTalk();
 }
 function hideSide(){objectiveOpen=false;const el=$('#pixel-side');if(el){el.hidden=true;el.innerHTML=''}}
 function showSide(kind){
- if(!pixelGame)return;finishTalk();pixelGame.stop();objectiveOpen=true;const prompt=$('#pixel-prompt');if(prompt)prompt.hidden=true;const el=$('#pixel-side');el.hidden=false;const step=journey(),j=JOURNEY[step];
+ if(!pixelGame)return;finishTalk();pixelGame.stop();objectiveOpen=true;const prompt=$('#pixel-prompt');if(prompt)prompt.hidden=true;const el=$('#pixel-side');el.hidden=false;const step=journey(),j=goal();
  if(kind==='objective'){
-  el.innerHTML=`<div class="pixel-side-head"><b>모험 일지</b><button data-pixel="close-side" aria-label="닫기">×</button></div><small>${view.teacher?'교사 관찰 모드':'모험 '+Math.min(step+1,10)+' / 10'}</small><h3>${esc(view.teacher?'왕국 관리':j.title)}</h3><p>${esc(view.teacher?'장소를 자유롭게 둘러보세요.':j.hint)}</p>${!view.teacher&&j.target?`<button class="pixel-choice" data-pixel="follow">길 안내 받기</button>`:''}<small>방향키 / WASD 또는 화면 터치 · E 대화</small>`;
+  el.innerHTML=`<div class="pixel-side-head"><b>모험 일지</b><button data-pixel="close-side" aria-label="닫기">×</button></div><small>${view.teacher?'교사 관찰 모드':inPrologue()?'마루와 함께 · '+(prologueState(view.me).step+1)+' / '+PROLOGUE.length:phaseName(step)+(step<10?' '+(step+1)+' / 10':'')}</small><h3>${esc(view.teacher?'왕국 관리':j.title)}</h3><p>${esc(view.teacher?'장소를 자유롭게 둘러보세요.':j.hint)}</p>${!view.teacher&&j.target?`<button class="pixel-choice" data-pixel="follow">길 안내 받기</button>`:''}<small>방향키 / WASD 또는 화면 터치 · E 대화</small>`;
  }else if(kind==='map'){
-  el.innerHTML=`<div class="pixel-side-head"><b>왕국 지도</b><button data-pixel="close-side" aria-label="닫기">×</button></div><div class="pixel-minimap" id="pixel-minimap"><canvas id="mini-canvas" width="248" height="200"></canvas></div><div class="map-legend"><span>● 내 위치</span><span>◆ 현재 목적지</span></div><div class="pixel-map-destinations">${PLACES.filter(p=>stageAllowed(p.id)).map(p=>`<button class="pixel-map-link" data-pixel-dest="${p.id}">${esc(p.name)}</button>`).join('')}</div>`;
+  el.innerHTML=`<div class="pixel-side-head"><b>왕국 지도</b><button data-pixel="close-side" aria-label="닫기">×</button></div><div class="pixel-minimap" id="pixel-minimap"><canvas id="mini-canvas" width="248" height="200"></canvas></div><div class="map-legend"><span>● 내 위치</span><span>◆ 현재 목적지</span></div><div class="pixel-map-destinations">${(inPrologue()?INTRO_PLACES:PLACES).filter(p=>stageAllowed(p.id)).map(p=>`<button class="pixel-map-link" data-pixel-dest="${p.id}">${esc(p.name)}</button>`).join('')}</div>`;
   drawSmallMap();
  }else{
-  el.innerHTML=`<div class="pixel-side-head"><b>메뉴</b><button data-pixel="close-side" aria-label="닫기">×</button></div>${session.demo?`<label>체험 시점<select id="demo-actor" aria-label="체험 시점"><option value="teacher" ${actor==='teacher'?'selected':''}>교사 시점</option>${demo.players.map(x=>`<option value="${x.id}" ${actor===x.id?'selected':''}>${esc(x.name)} 시점</option>`).join('')}</select></label>`:''}<button class="pixel-choice" data-pixel="records">내 경제 일지</button>${view.teacher?`<button class="pixel-choice" data-nav="admin">교사 운영실</button>`:''}<button class="pixel-choice" data-refresh>기록 새로고침</button><button class="pixel-choice" data-logout>왕국 나가기</button><small>방향키 / WASD 이동 · E 대화 · 건물과 NPC를 클릭해 이동</small>`;
+  el.innerHTML=`<div class="pixel-side-head"><b>메뉴</b><button data-pixel="close-side" aria-label="닫기">×</button></div>${session.demo?`<label>체험 시점<select id="demo-actor" aria-label="체험 시점"><option value="teacher" ${actor==='teacher'?'selected':''}>교사 시점</option>${demo.players.map(x=>`<option value="${x.id}" ${actor===x.id?'selected':''}>${esc(x.name)} 시점</option>`).join('')}</select></label>`:''}${inPrologue()?'':'<button class="pixel-choice" data-pixel="records">내 경제 일지</button>'}${view.teacher?`<button class="pixel-choice" data-nav="admin">교사 운영실</button>`:''}<button class="pixel-choice" data-refresh>기록 새로고침</button><button class="pixel-choice" data-logout>왕국 나가기</button><small>방향키 / WASD 이동 · E 대화 · 건물과 NPC를 클릭해 이동</small>`;
  }
 }
 function drawSmallMap(){
- const c=$('#mini-canvas');if(!c)return;const g=c.getContext('2d');const map=buildMap('world');const sx=c.width/map.w,sy=c.height/map.h;
+ const c=$('#mini-canvas');if(!c)return;const g=c.getContext('2d');const intro=inPrologue(),places=intro?INTRO_PLACES:PLACES,map=buildMap(intro?'intro-town':'world');const sx=c.width/map.w,sy=c.height/map.h;
  for(let y=0;y<map.h;y++)for(let x=0;x<map.w;x++){g.fillStyle=({grass:'#75915b',stone:'#b6a17e',water:'#5e8488'})[map.ground[y][x]]||'#7a7868';g.fillRect(x*sx,y*sy,sx+1,sy+1)}
- for(const p of PLACES){g.fillStyle=stageAllowed(p.id)?p.roof||'#6d715d':'#858276';g.fillRect(p.x*sx,p.y*sy,p.w*sx,p.h*sy)}
- const goal=JOURNEY[journey()]?.target,q=PLACES.find(p=>p.id===goal);g.fillStyle='#e6c87d';if(q)g.fillRect((q.x+q.w/2)*sx-2,(q.y+q.h)*sy-2,5,5);
- if(pixelGame.scene==='world'){const pos=pixelGame.pos;g.fillStyle='#f4eee0';g.beginPath();g.arc(pos.x/TILE*sx,pos.y/TILE*sy,3,0,Math.PI*2);g.fill()}
+ for(const p of places){g.fillStyle=stageAllowed(p.id)?p.roof||'#6d715d':'#858276';g.fillRect(p.x*sx,p.y*sy,p.w*sx,p.h*sy)}
+ const dest=goal()?.target,q=places.find(p=>p.id===dest);g.fillStyle='#e6c87d';if(q)g.fillRect((q.x+q.w/2)*sx-2,(q.y+q.h)*sy-2,5,5);
+ if(pixelGame.scene===(intro?'intro-town':'world')){const pos=pixelGame.pos;g.fillStyle='#f4eee0';g.beginPath();g.arc(pos.x/TILE*sx,pos.y/TILE*sy,3,0,Math.PI*2);g.fill()}
 }
 function followGoal(id){
- hideSide();if(!pixelGame)return;const target=id||JOURNEY[journey()]?.target;if(!target)return;
- if(pixelGame.scene!=='world'){
-  if(pixelGame.scene===target){const n=pixelGame.map.interact.find(x=>x.primary||x.kind==='resource');if(n)pixelGame.walkTo(n);return}
-  const ex=pixelGame.map.interact.find(x=>x.kind==='exit');if(ex)pixelGame.walkTo(ex);showToast('먼저 밖으로 나가요.');return;
+ hideSide();if(!pixelGame)return;const target=id||goal()?.target;if(!target)return;
+ pendingFollow=target;continueFollow(target);
+}
+function continueFollow(target){
+ if(!pixelGame||!target)return;const root=inPrologue()?'intro-town':'world',j=goal();
+ if(pixelGame.scene!==root){
+  if(pixelGame.scene===target){const n=pixelGame.map.interact.find(x=>j?.npc?x.id===j.npc:x.primary||x.kind==='resource');if(n)pixelGame.walkTo(n);return}
+  const ex=pixelGame.map.interact.find(x=>x.kind==='exit');if(ex)pixelGame.walkTo(ex);return;
  }
  const o=pixelGame.map.interact.find(x=>x.id===target);if(o)pixelGame.walkTo(o);
 }
 const scripted={
- guide:{lines:['드래곤 왕국에 온 걸 환영해! 나는 안내원 리아야.','먼저 길드장에게 인사를 해 보렴. 금빛 느낌표를 따라가면 길을 찾을 수 있어.'],lesson:'guide'},
- guildmaster:{lines:['어서 와, 새 모험가! 길드에서는 현실 교실의 일과 학습 의뢰를 받아 골드와 경험치를 얻을 수 있어.','이제 네 집에 가서 작은 드래곤을 돌보는 법을 배워 보렴.'],lesson:'quests',choices:[['의뢰 확인','guild']]},
- questkeeper:{lines:['오늘의 의뢰는 왕국의 교사가 직접 등록한단다. 완료한 의뢰는 보상으로 돌아와.'],choices:[['오늘의 의뢰','guild']]},
+ guide:{lines:['마루와 보낸 하루는 어땠니? 이제 네 경제생활을 시작할 시간이야. 나는 안내원 리아야.','먼저 메인 퀘스트를 따라 길드장에게 인사를 해 보렴. 금빛 느낌표를 따라가면 길을 찾을 수 있어.'],lesson:'guide'},
+ guildmaster:{lines:['어서 와, 새 모험가! 메인 퀘스트에서는 네 경제생활에 필요한 일을 하나씩 배울 거야. 나중에는 이곳에서 교실 활동과 배움 의뢰를 받아 골드와 경험치를 얻을 수 있어.','이제 네 집에 가서 작은 드래곤을 돌보는 법을 배워 보렴.'],lesson:'quests',choices:[['의뢰 확인','guild']]},
+ questkeeper:{lines:['메인 퀘스트를 마친 것을 축하해! 이제 일일 퀘스트야. 교사가 매일 수업 퀴즈, 실천 활동, 1인 1역 같은 의뢰를 직접 등록한단다.','의뢰를 읽고 수행하거나 답을 제출하면 소득과 XP가 생겨. 자동 채점 또는 교사의 확인을 거쳐 보상을 받지. 오늘의 의뢰부터 살펴보렴.'],lesson:'daily',choices:[['오늘의 의뢰','guild']]},
  caretaker:{lines:['이 작은 드래곤이 이제 네 친구야. 먹이를 주면 친밀도와 경험치가 올라가.','가방에 있는 달빛 열매를 하나 먹여 볼래?'],lesson:'homebase',choices:[['먹이 주기','feed']]},
  homekeeper:{lines:['이 집은 네가 꾸밀 수 있는 공간이야. 나에게 이야기하면 지갑과 소비 기록도 살펴볼 수 있어.'],choices:[['경제 일지','journal'],['집 꾸미기','decor'],['드래곤 돌보기','feed']]},
  merchant:{lines:['어서 오렴! 모험에서 모은 재료는 필요한 친구에게 팔 수 있단다.','상품과 수량, 가격을 네가 결정해. 먼저 물건 하나를 시장에 등록해 보자.'],lesson:'market',choices:[['상품 등록','list'],['상품 구경','market']]},
@@ -162,8 +172,8 @@ const scripted={
  wholesaler:{lines:['다른 왕국에서 들어온 특별한 재료도 살 수 있어. 필요한 물건과 가진 골드를 함께 생각해 보렴.'],choices:[['수입 재료','imports']]},
  banker:{lines:['골드를 모두 써 버리지 않고 일부를 맡겨 둘 수 있단다. 저축은 미래의 목표를 준비하는 방법이지.','예금과 인출을 직접 해 보고 네 선택을 생각해 보렴.'],lesson:'bank',choices:[['예금과 인출','banking']]},
  accountant:{lines:['월급에서 소득세를 빼면 실수령액이 된단다. 돈이 어디서 와서 어디에 쓰였는지 확인해 보렴.'],choices:[['내 장부','journal'],['은행 업무','banking']]},
- auditor:{lines:['왕국의 세금은 다리, 보호구역처럼 모두에게 필요한 곳에 쓰여. 시민의 돈이 바르게 쓰이는지도 살펴야 하지.','이제 왕국의 여러 지역을 탐험하며 새로운 사업과 무역에 참여할 수 있단다!'],lesson:'treasury',choices:[['왕국의 예산','treasury']]},
- minister:{lines:['공동 사업을 위해 예산안을 살펴보고 투표할 수 있어. 감사관과 교사는 결정 과정을 확인한단다.'],choices:[['예산과 투표','treasury']]},
+ auditor:{lines:['왕국의 세금은 다리, 보호구역처럼 모두에게 필요한 곳에 쓰여. 시민의 돈이 바르게 쓰이는지도 살펴야 하지.','이제 메인 퀘스트가 끝났어. 먼저 길드의 의뢰 담당자에게 일일 퀘스트 방법을 배우렴.'],lesson:'treasury',choices:[['왕국의 예산','treasury']]},
+ minister:{lines:['일일 퀘스트를 알아보았구나! 이제 공동 퀘스트야. 우리 왕국이 모은 세금으로 다리나 보호구역을 만들고 함께 축제를 열 수 있어.','친구들과 어떤 사업이 필요한지 의논하고 예산안에 투표해. 감사관이 확인하고 교사가 최종 집행하지. 왕국의 위기가 찾아오면 수호대에서 해결책을 함께 찾아보렴.'],lesson:'cooperative',choices:[['예산과 투표','treasury']]},
  captain:{lines:['멀리 바람 왕국과 해양 왕국에서 다른 자원이 들어와. 교사가 왕립 상단을 통해 무역을 진행하지.'],choices:[['무역 기록','trade']]},
  importer:{lines:['환율과 관세에 따라 수입에 드는 비용이 달라져. 왕립 무역품을 확인해 볼래?'],choices:[['수입 재료','imports'],['무역 기록','trade']]},
  builder:{lines:['왕국에는 새로운 다리와 드래곤 보호구역 같은 발전 사업이 필요해. 수익을 기대할 수도, 손실을 보기도 하지.'],choices:[['사업 둘러보기','fund']]},
@@ -178,18 +188,25 @@ const scripted={
  'guard-road':{lines:['왕국의 규칙을 지키며 즐거운 모험을 해 보렴.']}
 };
 function startNPC(o,scene){
- if(!o)return;hideSide();pixelGame?.stop();const info=scripted[o.id]||{lines:['어서 오렴, 모험가!']};
+ if(!o)return;hideSide();pixelGame?.stop();pendingFollow=null;
+ if(inPrologue()){
+  const j=goal(),d=prologueDialogue(view.me);
+  if(o.id===j?.npc){talk={name:d.name,portrait:d.color,sprite:portraitKey(o.id==='intro-family'?'maru':o.id),lines:d.lines,index:0,choices:d.choices,prologue:j.id,done:true};drawTalk();return}
+  showMessage(o.name,'마루와 함께 오늘의 다음 일을 먼저 해 볼까요?',[['길 안내 받기','follow']]);return;
+ }
+ const info=scripted[o.id]||{lines:['어서 오렴, 모험가!']};
  const lines=info.lesson&&journey()>TALK_STEP[info.lesson]&&!view.teacher?[info.lines[0]]:info.lines;
- const choices=view.teacher?[]:[...(info.choices||[])];
+ let choices=view.teacher?[]:[...(info.choices||[])];
+ if(!view.teacher){if(!dailyUnlocked(journey())&&info.lesson!=='daily')choices=choices.filter(c=>c[1]!=='guild');if(!cooperativeUnlocked(journey())&&info.lesson!=='cooperative')choices=choices.filter(c=>!['treasury','raid'].includes(c[1]));if(info.lesson&&journey()<TALK_STEP[info.lesson]){showMessage(o.name,'현재 모험을 먼저 마치고 다시 찾아와 주세요.',[['길 안내 받기','follow']]);return}}
  if(view.teacher&&scene!=='world'&&pages[scene])choices.push(['교사 운영 화면','teacher:'+scene]);
- talk={name:o.name,portrait:o.outfit||'#735d4a',lines,index:0,lesson:info.lesson,choices,scene,done:false};drawTalk();
+ talk={name:o.name,portrait:o.outfit||'#735d4a',sprite:portraitKey(o.id),lines,index:0,lesson:info.lesson,choices,scene,done:false};drawTalk();
 }
-function showMessage(name,text,choices=[]){hideSide();pixelGame?.stop();talk={name,portrait:'#6d7a60',lines:[text],index:0,choices,done:true};drawTalk()}
+function showMessage(name,text,choices=[]){hideSide();pixelGame?.stop();talk={name,portrait:'#6d7a60',sprite:portraitKey(name.includes('마루')?'maru':name.includes('리아')?'guide':'official'),lines:[text],index:0,choices,done:true};drawTalk()}
 function drawTalk(){
  const root=$('#pixel-dialogue');if(!root)return;
  if(!talk){root.hidden=true;return}root.hidden=false;
  const waiting=talk.index<talk.lines.length-1,needs=!talk.done&&talk.lesson&&journey()===TALK_STEP[talk.lesson]&&!view.teacher;
- root.innerHTML=`<div class="pixel-talk-name"><span class="npc-face" style="--npc-color:${esc(talk.portrait)}">◆</span><strong>${esc(talk.name)}</strong><button data-pixel="close-talk" aria-label="대화 닫기">×</button></div><p>${esc(talk.lines[talk.index]||'')}</p><div class="pixel-talk-options">${waiting||needs?`<button data-pixel="next-talk" class="pixel-choice">${waiting?'다음 ▸':'알겠어요 ▸'}</button>`:talk.choices.length?talk.choices.map((c,i)=>`<button class="pixel-choice" data-npc-choice="${i}">${esc(c[0])}</button>`).join('')+'<button class="pixel-choice subdued" data-pixel="close-talk">나중에</button>':'<button class="pixel-choice" data-pixel="close-talk">알겠어요</button>'}</div>`;
+ root.innerHTML=`<div class="pixel-talk-name"><span class="npc-face" data-portrait="${esc(talk.sprite||'official')}" style="--npc-color:${esc(talk.portrait)}"> </span><strong>${esc(talk.name)}</strong><button data-pixel="close-talk" aria-label="대화 닫기">×</button></div><p>${esc(talk.lines[talk.index]||'')}</p><div class="pixel-talk-options">${waiting||needs?`<button data-pixel="next-talk" class="pixel-choice">${waiting?'다음 ▸':'알겠어요 ▸'}</button>`:talk.choices.length?talk.choices.map((c,i)=>`<button class="pixel-choice" data-npc-choice="${i}">${esc(c[0])}</button>`).join('')+'<button class="pixel-choice subdued" data-pixel="close-talk">나중에</button>':'<button class="pixel-choice" data-pixel="close-talk">알겠어요</button>'}</div>`;
  const prompt=$('#pixel-prompt');if(prompt)prompt.hidden=true;
 }
 function finishTalk(){talk=null;const root=$('#pixel-dialogue');if(root){root.hidden=true;root.innerHTML=''}const prompt=$('#pixel-prompt');if(prompt&&prompt.textContent)prompt.hidden=false}
@@ -204,12 +221,22 @@ async function nextTalk(){
  }
  current.done=true;if(current.choices.length)drawTalk();else finishTalk();
 }
+async function choosePrologue(choice){
+ if(!talk?.prologue||busy)return;const id=talk.prologue;if(!await act({type:'advPrologue',id,choice},{quiet:false}))return;
+ finishTalk();
+ if(!inPrologue()){pendingFollow=null;pixelGame.setRoot('world');pixelShell();const guide=pixelGame.map.interact.find(o=>o.id==='guide');if(journey()===0&&guide)startNPC(guide,'world');else showSide('objective');return}
+ const next=goal();showMessage('목수 마루',({hello:'좋아, 목공방으로 가 보자.',work:'일한 보람이 있네! 이제 시장에 들르자. (+90G)',market:'장을 다 봤으니 은행에 가 볼까?',bank:'저축은 내일을 준비하는 일이야. 마을 회관에도 들러 보자.',square:'오늘도 모두가 함께 마을을 지켰구나. 이제 집으로 돌아가자.'})[id]||next.hint,[['마루와 함께 가기','follow']]);
+}
 async function handlePixelInteraction(o,scene,engine){
  if(busy)return;
+ if(inPrologue()){
+  if(o.kind==='door'){if(o.id!==goal()?.target){showMessage('목수 마루',goal().hint,[['함께 이동','follow']]);return}engine.enter(o.id);if(pendingFollow===o.id)continueFollow(o.id);return}
+  if(o.kind==='npc'){startNPC(o,scene);return}
+ }
  if(o.kind==='door'){
   if(!stageAllowed(o.id)){const goal=JOURNEY[journey()];showMessage('안내원 리아',view.teacher?'아직 운영 단계에서 해금되지 않았어요.':goal.hint,[['현재 의뢰 확인','objective']]);return}
   if(!view.teacher&&BUILDINGS.some(b=>b.id===o.id)&&!view.me.unlocked.includes(o.id)){if(!await act({type:'advVisit',id:o.id}))return}
-  engine.enter(o.id);return;
+  engine.enter(o.id);if(pendingFollow===o.id)continueFollow(o.id);return;
  }
  if(o.kind==='npc'){startNPC(o,scene);return}
  if(o.kind==='resource'&&!view.teacher){
@@ -218,6 +245,10 @@ async function handlePixelInteraction(o,scene,engine){
 }
 function openNPCActivity(id){
  finishTalk();hideSide();pixelGame?.stop();
+ if(id==='follow'){followGoal();return}
+ if(inPrologue()){showSide('objective');return}
+ if(id==='guild'&&!teacherView()&&!dailyUnlocked(journey())){showMessage('의뢰 담당자','메인 퀘스트를 완료하면 일일 의뢰를 받을 수 있어요.',[['현재 의뢰','objective']]);return}
+ if(['treasury','raid'].includes(id)&&!teacherView()&&!cooperativeUnlocked(journey())){showMessage('왕국 재무관','일일 퀘스트 안내를 마친 뒤 공동 퀘스트를 시작해요.',[['현재 의뢰','objective']]);return}
  if(id==='objective'){showSide('objective');return}
  if(id.startsWith('teacher:')){go(id.split(':')[1]);return}
  npcActivity=id;renderNPCActivity();
@@ -246,7 +277,7 @@ function renderNPCActivity(){
 }
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b||!pixelGame)return;
- if(b.dataset.npcChoice!==undefined&&talk){const choice=talk.choices[Number(b.dataset.npcChoice)];if(choice)openNPCActivity(choice[1]);return}
+ if(b.dataset.npcChoice!==undefined&&talk){const choice=talk.choices[Number(b.dataset.npcChoice)];if(choice){if(talk.prologue)await choosePrologue(choice[1]);else openNPCActivity(choice[1])}return}
  if(b.dataset.pixelDest){followGoal(b.dataset.pixelDest);return}
  const a=b.dataset.pixel;if(!a)return;
  if(a==='close-talk')finishTalk();else if(a==='next-talk')await nextTalk();else if(a==='interact')pixelGame.interact();else if(a==='close-side')hideSide();else if(a==='follow')followGoal();else if(['menu','map','objective'].includes(a))showSide(a);else if(a==='bag')openNPCActivity('bag');else if(a==='records')openNPCActivity(view.teacher?'records':'journal');

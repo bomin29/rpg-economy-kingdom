@@ -1,3 +1,4 @@
+import {newPrologue,advancePrologue} from './prologue.mjs';
 import {TALK_STEP,journeyStep} from './journey.mjs';
 export const GOODS={
  berry:{name:'달빛 열매',icon:'🍓'},herb:{name:'마법 약초',icon:'🌿'},wood:{name:'별빛 목재',icon:'🪵'},ore:{name:'철광석',icon:'⛏️'},crystal:{name:'마법 수정',icon:'💎'},fish:{name:'은빛 물고기',icon:'🐟'},egg:{name:'드래곤 알',icon:'🥚'},silk:{name:'바람 왕국 비단',icon:'🧵'},salt:{name:'해양 왕국 소금',icon:'🧂'},feed:{name:'특별한 드래곤 먹이',icon:'🍖',recipe:{berry:2,fish:1}},cape:{name:'별빛 망토',icon:'🧥',recipe:{silk:1,crystal:1}},collar:{name:'수정 목걸이',icon:'📿',recipe:{ore:1,crystal:1}},bed:{name:'드래곤 침대',icon:'🛏️',recipe:{wood:3}},lamp:{name:'마법 램프',icon:'🏮',recipe:{wood:1,crystal:1}},dragon:{name:'어린 드래곤',icon:'🐉'}
@@ -26,7 +27,7 @@ export function initAdventure(s){
   for(const x of s.projects){if(x.stakes.length||!x.open)continue;if(x.title==='학급 보드게임 만들기'){x.title='왕국 무역항 확장';x.description='새 부두를 만들어 더 많은 무역선을 맞이합니다.'}if(x.title==='재활용 아이템 연구'){x.title='드래곤 보호구역 건설';x.description='안전한 둥지와 먹이 정원을 조성합니다.'}}
  }
  for(const p of s.players){p.adventure??={bag:{berry:3},dragon:dragon(),day:'',gathered:0,shopName:p.name+'의 상점',equipped:[],goal:500,shopSales:0,shopCosts:0};}
- for(const p of s.players)p.adventure.journey??=0;
+ for(const p of s.players){p.adventure.journey??=0;p.adventure.prologue??=newPrologue();}
  return s;
 }
 export function adventureView(s,actor){
@@ -40,6 +41,7 @@ export function applyAdventure(s,actor,a){
  const p=s.players.find(x=>x.id===actor),teacher=()=>check(actor==='teacher','교사만 처리할 수 있어요.'),student=()=>check(p,'모험가만 이용할 수 있어요.'),get=id=>{let v=s.adventure.offers.find(o=>o.id===id&&o.qty>0);check(v,'판매가 종료되었어요.');return v},ad=s.adventure;
  const updateDay=()=>{if(db(p).day!==today()){db(p).day=today();db(p).gathered=0}};
  switch(a.type){
+ case 'advPrologue':{student();db(p).prologue=advancePrologue(db(p).prologue,a.id,a.choice);break;}
  case 'advJourney':{student();const step=journeyStep(p);check(Object.hasOwn(TALK_STEP,a.id)&&TALK_STEP[a.id]===step,'현재 모험 의뢰부터 완료해 주세요.');db(p).journey=step+1;if(a.id==='homebase'&&stock(p,'berry')===0)add(p,'berry',1);break;}
  case 'advVisit':student();check(['quests','shop','bank','treasury','fund','trade','mint','raid'].includes(a.id),'알 수 없는 장소예요.');if(!p.unlocked.includes(a.id))p.unlocked.push(str(a.id,25));break;
  case 'advGather':{student();const region=REGIONS[a.region];check(region&&region.goods.includes(a.goods),'이 장소에서 얻을 수 없는 자원이에요.');updateDay();const cost=a.goods==='dragon'?3:a.goods==='egg'?2:1;check(db(p).gathered+cost<=ad.gatherLimit,'오늘의 탐험 한도를 다 사용했어요.');db(p).gathered+=cost;add(p,a.goods,1);p.xp+=cost*2;if(journeyStep(p)===4&&a.region==='forest')db(p).journey=5;break;}
