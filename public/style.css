@@ -189,3 +189,56 @@ body{background:#181d19}
 .npc-face[data-portrait="woman"]{background-position:-182px -134px}
 .npc-face[data-portrait="banker"]{background-position:-315px -135px}
 .npc-face[data-portrait="official"]{background-position:-447px -135px}
+
+/* Eye-level adventure rooms. Artwork stays at its original aspect ratio so
+   interactive hotspots stay on the illustrated objects at all screen sizes. */
+#pixel-canvas{filter:brightness(1.12) saturate(1.17)}
+#first-person[hidden]{display:none!important}
+#first-person{position:absolute;inset:0;background:#d5c4a1;overflow:hidden;display:grid;place-items:center;touch-action:manipulation}
+.room-ambience{position:absolute;inset:-25px;background-size:cover;background-position:center;filter:blur(22px) brightness(.86) saturate(1.05);transform:scale(1.08)}
+.room-frame{width:min(100vw,150dvh);aspect-ratio:3/2;max-height:100dvh;position:relative;isolation:isolate;box-shadow:0 0 45px #33271e45}
+.room-image{width:100%;height:100%;display:block;object-fit:fill;image-rendering:auto;filter:saturate(1.07) brightness(1.03);user-select:none;pointer-events:none}
+.room-spot{position:absolute;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:3px;background:none;border:0;padding:0;min-width:50px;cursor:pointer;color:white;z-index:2;touch-action:manipulation}
+.room-spot-icon{width:40px;height:40px;display:grid;place-items:center;border-radius:50%;background:#253b31df;border:2px solid #ffefbb;box-shadow:0 3px 9px #23180f80,0 0 0 4px #fff9dc29;font-size:18px;text-shadow:0 1px 3px #17251b;transition:transform .15s ease,background .15s}
+.room-spot span:last-child{font-weight:750;font-size:12px;white-space:nowrap;background:#26362ce5;border:1px solid #ede3cb80;box-shadow:0 2px 6px #2d1b1755;border-radius:5px;padding:4px 8px;color:#fff9e7}
+.room-spot.active .room-spot-icon{background:#8b5d1c;border-color:#fff0a6;box-shadow:0 0 0 5px #f7d77858,0 0 24px #f7e89b7a}
+.room-spot:hover .room-spot-icon,.room-spot:focus-visible .room-spot-icon{transform:scale(1.2);background:#846022}
+.room-location{position:absolute;top:71px;left:50%;transform:translateX(-50%);z-index:3;background:#fff9e7e6;border:1px solid #b49b67;border-radius:4px;padding:6px 12px;color:#3b3a2c;font-weight:800;font-size:14px;box-shadow:0 2px 8px #30281533;white-space:nowrap}
+.room-exit{position:absolute;left:16px;bottom:17px;z-index:4;display:flex;align-items:center;gap:6px;background:#fff7e4ea;color:#384335;border:1px solid #847553;border-radius:5px;padding:10px 14px;font-weight:700;font-size:14px;box-shadow:0 4px 12px #241c1855}
+.room-exit:hover{background:#fffdf7}
+.room-goal{position:absolute;z-index:3;bottom:18px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:calc(100% - 210px);padding:7px 12px;border:1px solid #a18a5e;background:#fff9e9f2;color:#3e4635;border-radius:5px;box-shadow:0 3px 14px #29211660;font-weight:700;font-size:14px;text-align:center}
+.room-goal:empty{display:none}.room-goal button{white-space:nowrap;background:#407554;color:white;border:1px solid #315e42;padding:8px 12px;border-radius:4px}
+.pixel-game.in-room .pixel-touch,.pixel-game.in-room #pixel-prompt,.pixel-game.in-room #pixel-scene-caption{display:none!important}
+.pixel-game.in-room #pixel-canvas{visibility:hidden}
+.pixel-hud,.pixel-tools{z-index:5}
+.room-task{display:flex;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid #b6a57e}
+.room-task b{font-size:20px}.room-task span{font-size:14px;font-weight:700}
+.room-summary{display:grid;gap:6px;background:#fff9ed;border:1px solid #c5b58e;border-radius:6px;padding:14px}
+.room-summary>div{display:flex;justify-content:space-between;gap:15px;color:#3c4937;font-size:14px}
+.room-summary>div:last-child{padding-top:9px;border-top:1px solid #bdb190;font-weight:800}
+.room-action-buttons{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:8px}
+.room-work-progress{display:flex;gap:8px;margin:10px 0}.room-work-progress i{display:block;height:6px;background:#bdb28f;flex:1;border-radius:5px}.room-work-progress i.done{background:#438c5e}
+.pixel-panel{background:#fcf5e5;border-color:#8c7955;color:#3b4437;box-shadow:0 10px 45px #39291c55}
+.pixel-panel::backdrop{background:#282e2344}
+.pixel-panel .modal-head{border-bottom-color:#c9be9d}
+.pixel-panel .card,.pixel-panel .item-tile{background:#fff9ea;border-color:#d4c7ab}
+.pixel-panel button.primary{background:#427650;border-color:#315c3e;color:#fff}
+.pixel-panel input,.pixel-panel textarea,.pixel-panel select{background:#fffdf5}
+.pixel-dialogue,.pixel-side{background:#f2e9d3f7}
+.pixel-choice{background:#48784b}
+@media(max-width:620px){
+ #first-person{display:flex;align-items:center;justify-content:center}
+ .room-frame{width:100vw;max-height:none;flex:none}
+ .room-location{top:55px;font-size:12px}
+ .room-spot-icon{width:31px;height:31px;font-size:15px}
+ .room-spot span:last-child{font-size:10px;padding:3px 5px}
+ .room-spot{gap:2px;min-width:35px}
+ .room-exit{left:10px;bottom:12px;font-size:12px;padding:7px 9px}
+ .room-goal{bottom:62px;max-width:92vw;width:max-content;font-size:12px;padding:6px 9px}
+ .room-goal button{font-size:12px;padding:6px 9px}
+}
+.outdoor-goal{position:absolute;bottom:12px;right:14px;z-index:3;display:flex;align-items:center;gap:8px;padding:6px 7px 6px 12px;border:1px solid #b29a6a;background:#fffae9ea;color:#3c4a33;border-radius:5px;font-size:13px;font-weight:800;box-shadow:0 3px 12px #2d362333}
+.outdoor-goal[hidden]{display:none!important}
+.outdoor-goal button{background:#4d7b4e;color:white;border:1px solid #325d38;padding:7px 10px;border-radius:4px;white-space:nowrap}
+.pixel-game:has(.pixel-dialogue:not([hidden])) .outdoor-goal,.pixel-game:has(.pixel-side:not([hidden])) .outdoor-goal{display:none!important}
+@media(max-width:620px){.outdoor-goal{bottom:100px;right:9px;font-size:11px;padding:5px 5px 5px 8px;max-width:95%}.outdoor-goal button{padding:6px;font-size:11px}}

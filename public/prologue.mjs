@@ -2,8 +2,8 @@
 export const PROLOGUE=[
  {id:'hello',time:'아침',title:'마루의 하루',hint:'마루와 인사하고 함께 목공방으로 가요.',target:'maru',npc:'maru'},
  {id:'work',time:'아침',title:'목공방에서 일하기',hint:'목공방에서 목수와 함께 작업하고 임금을 받아요.',target:'intro-work',npc:'intro-carpenter'},
- {id:'market',time:'점심',title:'시장에서 장 보기',hint:'시장 상인과 만나 필요한 물건을 골라요.',target:'intro-market',npc:'intro-merchant'},
- {id:'bank',time:'오후',title:'내일을 위한 저축',hint:'금고지기에게 남은 골드 중 일부를 맡겨요.',target:'intro-bank',npc:'intro-banker'},
+ {id:'market',time:'점심',title:'시장에서 장 보기',hint:'시장 진열대에서 필요한 물건을 골라요.',target:'intro-market',npc:'intro-merchant'},
+ {id:'bank',time:'오후',title:'내일을 위한 저축',hint:'은행 창구에서 맡기고 싶은 골드를 선택해요.',target:'intro-bank',npc:'intro-banker'},
  {id:'square',time:'저녁',title:'모두의 마을',hint:'마을 회관에서 세금이 어디에 쓰이는지 살펴봐요.',target:'intro-hall',npc:'intro-mayor'},
  {id:'home',time:'밤',title:'오늘 하루 돌아보기',hint:'마루의 집에 돌아가 오늘의 골드 흐름을 정리해요.',target:'intro-home',npc:'intro-family'}
 ];
@@ -26,7 +26,7 @@ export function advancePrologue(state,id,choice){
 export function prologueDialogue(p){
  const a=prologueState(p),j=PROLOGUE[a.step];if(!j)return null;
  switch(j.id){
- case 'hello':return {name:'목수 마루',color:'#806044',lines:['어서 와! 나는 이 왕국에서 오래 살아온 목수 마루야. 내 작은 드래곤과 함께 살고 있단다.','처음부터 복잡한 일을 할 필요는 없어. 오늘 하루 나와 함께 살면서 골드가 어떻게 움직이는지 알아보자. 지금 내 지갑에는 30골드가 있어.'],choices:[['마루와 하루 보내기','start']]};
+ case 'hello':return {name:'목수 마루',color:'#806044',lines:['어서 와! 나는 목수 마루야. 오늘 하루 내 일과 장 보기를 함께 해 볼래? 지갑에는 30G가 있어.'],choices:[['마루와 하루 보내기','start']]};
  case 'work':return a.prepared?{name:'목공방 장인 벤',color:'#735c45',lines:['벤치를 완성했구나! 오늘 임금은 100G야. 그중 10G는 공동체를 위한 소득세, 지갑에 들어가는 실수령액은 90G란다.'],choices:[['임금 받기 (+90G)','work']]}:{name:'목공방 장인 벤',color:'#735c45',lines:['마루, 잘 왔구나! 마을 벤치를 주문받았어. 작업대로 가서 목재를 다듬고 벤치를 만들어 보렴.'],choices:[['작업대로 이동','go-workbench']]};
  case 'market':return {name:'시장 상인 소피',color:'#8a6c47',lines:['어서 오세요! 신선한 드래곤 먹이와 바람 왕국에서 들여온 비단 장식이 있어요.','먹이는 20G, 먹이와 장식은 40G예요. 각각 부가가치세가 2G, 4G 붙어요. 필요한 것과 남겨 둘 돈을 생각해서 골라 봐요.'],choices:[['먹이 22G','food'],['먹이와 장식 44G','decor']]};
  case 'bank':return {name:'금고지기 에린',color:'#667d86',lines:['어서 오세요. 마루는 집을 고치기 위해 조금씩 저축하고 있죠. 은행은 모인 돈을 필요한 상인에게 빌려주기도 해요.',`지금 마루의 지갑은 ${a.wallet}G예요. 나중에 필요한 돈을 예금할 수도, 오늘은 지갑에 남겨 둘 수도 있어요.`],choices:[['20G 저축','save20'],['40G 저축','save40'],['오늘은 남겨 두기','keep']]};

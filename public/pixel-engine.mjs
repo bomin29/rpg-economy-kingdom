@@ -15,6 +15,7 @@ export function createPixelGame(canvas,hooks){
   scene=id;if(!cache.has(id))cache.set(id,buildMap(id));map=cache.get(id);
   pos=id===root?{...savedWorld}:{...map.spawn};companion={x:pos.x+TILE,y:pos.y,face:'down',moving:false};trail=[];face='down';lastPrompt='';viewCamera();hooks.onScene?.(id);
  }
+ function leave(){if(scene===root)return;setScene(root);hooks.onExit?.()}
  function setRoot(id){root=id;if(!cache.has(id))cache.set(id,buildMap(id));savedWorld={...cache.get(id).spawn};scene='';setScene(id)}
  function closest(){let nearest=null,d=Infinity;for(const o of map.interact){if(o.companion&&hooks.companion?.())continue;const gap=dist(pos,o);if(gap<d){d=gap;nearest=o}}return d<=TILE*1.65?nearest:null}
  function approach(o){
@@ -41,9 +42,9 @@ export function createPixelGame(canvas,hooks){
  function keyUp(e){keys.delete(e.key.toLowerCase())}
  function move(dx,dy){if(dx||dy){face=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down')}const old={...pos};if(walkable(map,pos.x+dx,pos.y))pos.x+=dx;if(walkable(map,pos.x,pos.y+dy))pos.y+=dy;return dist(old,pos)>.05}
  function loop(t){
-  if(dead)return;const dt=last?Math.min(.10,(t-last)/1000):.016;last=t;resize();
+  if(dead)return;if(hooks.isFirstPerson?.(scene)){frame=requestAnimationFrame(loop);last=t;return}const dt=last?Math.min(.10,(t-last)/1000):.016;last=t;resize();
   if(!paused()){
-   const speed=scene.startsWith('intro-')?145:130;let dx=0,dy=0;moving=false;
+   const speed=scene.startsWith('intro-')?175:155;let dx=0,dy=0;moving=false;
    for(const k of keys){dx+=dirs[k][0];dy+=dirs[k][1]}if(touch&&dirs[touch]){dx+=dirs[touch][0];dy+=dirs[touch][1]}
    if(dx||dy){const mag=Math.hypot(dx,dy);moving=move(dx/mag*speed*dt,dy/mag*speed*dt)}
    else if(route.length){
@@ -62,13 +63,13 @@ export function createPixelGame(canvas,hooks){
   for(const o of items){if(o.kind==='player'){if(hooks.hasPet?.())drawPet(g,pos.x+16,pos.y+3,t,moving);drawPerson(g,pos.x,pos.y,hooks.teacher?.()?'#927950':'#526e80',face,moving,t,0,hooks.teacher?.()?'official':'player')}else if(o.kind==='companion'){drawPerson(g,companion.x,companion.y,'#806044',companion.face,companion.moving,t,2,'maru')}else drawObject(g,o,t,hooks.isTarget?.(scene,o)||o.kind==='resource'&&dist(o,pos)<70)}
   if(map.kind==='room'){for(const o of map.interact)if(o.kind==='task'&&hooks.isTarget?.(scene,o))drawMarker(g,o.x,o.y-22,t)}
   if(map.kind==='world'){for(const o of map.interact){if(o.kind==='door'&&hooks.isTarget?.(scene,o)&&o.x>=cam.x-20&&o.x<cam.x+ww+20&&o.y>=cam.y-20&&o.y<cam.y+hh+30)drawMarker(g,o.x,o.y+1,t)}}
-  const moment=hooks.timeOfDay?.();if(moment==='저녁'||moment==='밤'){g.setTransform(1,0,0,1,0,0);g.fillStyle=moment==='밤'?(map.kind==='room'?'#38485c19':'#24395737'):'#9369401c';g.fillRect(0,0,ww,hh);}
+  const moment=hooks.timeOfDay?.();if(moment==='저녁'||moment==='밤'){g.setTransform(1,0,0,1,0,0);g.fillStyle=moment==='밤'?(map.kind==='room'?'#38485c19':'#47618a19'):'#f6b36e16';g.fillRect(0,0,ww,hh);}
   near=closest();const prompt=near?near.kind==='npc'?'E · 이야기':near.kind==='door'?'E · '+near.name:near.kind==='resource'?'E · '+(hooks.resourceName?.(near.goods)||'채집'):near.kind==='task'?'E · '+near.name:'E · 나가기':'';
   if(prompt!==lastPrompt){lastPrompt=prompt;hooks.onPrompt?.(prompt)}
   frame=requestAnimationFrame(loop);
  }
  const blur=()=>stop();
  canvas.addEventListener('click',clickGround);window.addEventListener('keydown',keyDown);window.addEventListener('keyup',keyUp);window.addEventListener('blur',blur);
- const api={get scene(){return scene},get map(){return map},get pos(){return {...pos}},get near(){return near},enter:setScene,setRoot,interact,stop,touchStart(key){if(paused())return;route=[];target=null;touch=key},touchEnd(){touch=null},walkTo(o){approach(o)},destroy(){dead=true;cancelAnimationFrame(frame);canvas.removeEventListener('click',clickGround);window.removeEventListener('keydown',keyDown);window.removeEventListener('keyup',keyUp);window.removeEventListener('blur',blur)}};
+ const api={get scene(){return scene},get map(){return map},get pos(){return {...pos}},get near(){return near},enter:setScene,setRoot,leave,interact,stop,touchStart(key){if(paused())return;route=[];target=null;touch=key},touchEnd(){touch=null},walkTo(o){approach(o)},destroy(){dead=true;cancelAnimationFrame(frame);canvas.removeEventListener('click',clickGround);window.removeEventListener('keydown',keyDown);window.removeEventListener('keyup',keyUp);window.removeEventListener('blur',blur)}};
  frame=requestAnimationFrame(loop);return api;
 }

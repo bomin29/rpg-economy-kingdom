@@ -105,14 +105,14 @@ function makeIntroTown(){
  border(m);return m;
 }
 const roomThemes={
- 'intro-home':{floor:'wood',wall:'#75745e',rug:'#765c49',npcs:[['intro-family','목수 마루','#806044'],['intro-neighbor','이웃 주민','#81616d']],furniture:['bed','desk','chest','lamp','plant']},
+ 'intro-home':{floor:'wood',wall:'#75745e',rug:'#765c49',npcs:[],furniture:['bed','desk','chest','lamp','plant']},
  'intro-work':{floor:'wood',wall:'#79604a',rug:'#82714d',npcs:[['intro-carpenter','목공방 장인 벤','#735c45'],['intro-helper','수습 장인','#6a7862']],furniture:['workbench','desk','crate','lamp','barrel']},
  'intro-market':{floor:'stone',wall:'#8b7053',rug:'#8a6553',npcs:[['intro-merchant','시장 상인 소피','#8a6c47'],['intro-trader','무역 상인','#6b7982']],furniture:['goods','goods','barrel','lamp','shelf']},
  'intro-bank':{floor:'stone',wall:'#777c76',rug:'#62788b',npcs:[['intro-banker','금고지기 에린','#667d86'],['intro-accountant','은행 직원','#766e51']],furniture:['vault','desk','books','lamp','shelf']},
  'intro-hall':{floor:'stone',wall:'#76675a',rug:'#82534e',npcs:[['intro-mayor','마을 재무관 로라','#785c77'],['intro-auditor','마을 감사관','#876e48']],furniture:['throne','desk','books','lamp','bench']},
 
  quests:{floor:'wood',wall:'#72594b',rug:'#79594e',npcs:[['guildmaster','길드장 로웬','#785743'],['questkeeper','의뢰 담당자','#586e56']],furniture:['books','desk','shelf','lamp','bench']},
- homebase:{floor:'wood',wall:'#6c7159',rug:'#667a59',npcs:[['caretaker','드래곤 조련사','#53785c'],['homekeeper','집 관리인','#98734e']],furniture:['bed','chest','shelf','lamp','plant']},
+ homebase:{floor:'wood',wall:'#6c7159',rug:'#667a59',npcs:[],furniture:['bed','chest','shelf','lamp','plant']},
  market:{floor:'wood',wall:'#8b7053',rug:'#8c7154',npcs:[['merchant','시장 상인 마르코','#8e6b46'],['artisan','제작 장인','#6f7769']],furniture:['goods','desk','barrel','crate','shelf']},
  shop:{floor:'stone',wall:'#797058',rug:'#846843',npcs:[['royalmerchant','왕립 상인 엘라','#847049'],['wholesaler','수입품 담당자','#7b627f']],furniture:['goods','desk','shelf','chest','lamp']},
  bank:{floor:'stone',wall:'#777c76',rug:'#62788b',npcs:[['banker','금고지기','#60717f'],['accountant','장부 관리인','#766e51']],furniture:['vault','desk','books','lamp','shelf']},
@@ -137,8 +137,7 @@ function makeRoom(id){
  m.objects.push(obj('furniture',25*TILE,4.7*TILE,{furniture:th.furniture[3],w:2*TILE}));
  m.objects.push(obj('furniture',22*TILE,13*TILE,{furniture:th.furniture[4],w:4*TILE}));
  for(const [x,y,w] of [[4,5,4],[19,6,7],[3,12,4],[22,12,4]])setRect(m,x,y,w,1,th.floor,true);
- addNPC(m,th.npcs[0][0],th.npcs[0][1],12,8,th.npcs[0][2],{primary:true});
- addNPC(m,th.npcs[1][0],th.npcs[1][1],21,10,th.npcs[1][2]);
+ th.npcs.forEach((npc,i)=>addNPC(m,npc[0],npc[1],i===0?12:21,i===0?8:10,npc[2],i===0?{primary:true}:{}));
  if(id==='homebase'||id==='intro-home')m.objects.push(obj('pet',8*TILE,9*TILE,{variant:.3}),obj('furniture',4*TILE,18*TILE,{furniture:'plant',w:2*TILE}));
  if(id==='intro-work'){const pos=tileCenter(6,7);m.interact.push({kind:'task',id:'workbench',name:'목재 작업대',...pos});m.objects.push(obj('furniture',4*TILE,8*TILE,{furniture:'crate',w:3*TILE}),obj('furniture',22*TILE,18*TILE,{furniture:'barrel',w:4*TILE}));}
  if(id.includes('market')||id==='shop'){m.objects.push(obj('furniture',4*TILE,17*TILE,{furniture:'crate',w:3*TILE}),obj('furniture',21*TILE,17*TILE,{furniture:'goods',w:5*TILE}));}

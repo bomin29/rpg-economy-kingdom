@@ -1,3 +1,4 @@
+import {ROOMS,ROOM_LESSONS,roomSpots,roomGoalId} from './first-person.mjs';
 import {portraitKey} from './pixel-art.mjs';
 import {PROLOGUE,newPrologue,prologueState,prologueActive,prologueGoal,prologueDialogue} from './prologue.mjs';
 import {createPixelGame} from './pixel-engine.mjs';
@@ -42,10 +43,10 @@ async function login(code,token){destroyPixel();const r=await request({type:'vie
 async function create(name){destroyPixel();const token=secret(),r=await request({type:'create',name,token});session={code:r.code,token};sessionStorage.setItem('rpg-session-v1',JSON.stringify(session));view=r.view;screen='home';render();schedule();codeModal('교사 접속 코드 발급 완료',r.code+'.'+token)}
 function schedule(){clearInterval(syncTimer);syncTimer=setInterval(async()=>{if(!session||session.demo||busy||document.hidden||dialog.open||document.activeElement?.matches('input,select,textarea'))return;try{const r=await request({...session,type:'view'});if(r.view.revision!==view.revision){view=r.view;render()}}catch{}},12000)}
 async function act(a,{quiet=false}={}){
- if(busy)return false;busy=true;try{
+ if(busy)return false;const previousJourney=journeyStep(view?.me);busy=true;try{
   if(session.demo){const copy=structuredClone(demo);try{if(a.type==='addPlayer'){if(actor!=='teacher')throw Error('교사만 등록할 수 있어요.');createPlayer(demo,a.name);demo.revision++;}else if(a.type==='resetCode'){throw Error('체험 모드에서는 접속 코드를 발급하지 않아요.')}else apply(demo,actor,a);initAdventure(demo);saveDemo();view=userView(demo,actor)}catch(e){demo=copy;throw e}}
   else {const r=await request({...session,type:'action',opId:crypto.randomUUID(),action:a});view=r.view}
-  render();if(!quiet)showToast('활동이 기록되었습니다.');return true
+  render();if(['advFeed','advList'].includes(a.type)&&journeyStep(view?.me)>previousJourney){close();renderRoom();showToast('새 모험: '+JOURNEY[journeyStep(view.me)].title);}else if(!quiet)showToast('활동이 기록되었습니다.');return true
  }catch(e){if(!quiet)showToast(e.message||'처리하지 못했어요.',true);else throw e;return false}finally{busy=false}
 }
 async function refresh(){if(session.demo){showToast('체험 기록이 저장되어 있습니다.');return}if(busy)return;try{view=(await request({...session,type:'view'})).view;render();showToast('최신 기록을 불러왔어요.')}catch(e){showToast(e.message,true)}}
@@ -53,6 +54,7 @@ async function go(id){
  if(dialog.open&&npcActivity){close();if(id==='home')return;}
  if(screen==='home'&&pixelGame&&!view.teacher&&['bag','records'].includes(id)){openNPCActivity(id==='records'?'journal':id);return;}
  if(!pages[id]||id==='admin'&&!view.teacher)return;
+ if(pixelGame&&!view.teacher&&(ROOMS[id]||REGIONS[id])){if(stageAllowed(id))followGoal(id);else showToast('현재 모험부터 완료해 주세요.',true);return;}
  const b=BUILDINGS.find(x=>x.id===id);
  if(b&&view.stage<b.stage){showToast('교사가 운영 단계를 변경하면 입장할 수 있어요.',true);return;}
  if(b&&!view.teacher&&!view.me.unlocked.includes(id)){try{if(!await act({type:'advVisit',id},{quiet:true}))return}catch(e){showToast(e.message,true);return}}
@@ -98,7 +100,7 @@ const journey=()=>journeyStep(view?.me),teacherView=()=>!!view?.teacher;
 const inPrologue=()=>!view?.teacher&&!!view?.me&&prologueActive(view.me);
 const goal=()=>inPrologue()?prologueGoal(view.me):JOURNEY[journey()];
 const stageAllowed=id=>{if(inPrologue())return id===goal()?.target; if(id==='raid'&&!teacherView()&&!cooperativeUnlocked(journey()))return false;const b=BUILDINGS.find(x=>x.id===id);return (!b||view.stage>=b.stage)&&isUnlocked(id,journey(),teacherView())};
-function destroyPixel(){pixelGame?.destroy();pixelGame=null;pixelIdentity='';talk=null;objectiveOpen=false;npcActivity=null;pendingFollow=null;workbenchSeeking=false}
+function destroyPixel(){roomRendered='';roomWork=0;pixelGame?.destroy();pixelGame=null;pixelIdentity='';talk=null;objectiveOpen=false;npcActivity=null;pendingFollow=null;workbenchSeeking=false}
 function stopMovement(){pixelGame?.stop()}
 const worldNav=(id,label)=>`<button class="game-tab" data-nav="${id}">${label}</button>`;
 function pixelIdentityKey(){return session.demo?'demo:'+actor:session.code+':'+(view.teacher?'teacher':view.me?.id)}
@@ -108,6 +110,7 @@ function pixelShell(){
  if(fresh){
   destroyPixel();pixelIdentity=key;
   app.innerHTML=`<main class="pixel-game" id="pixel-game"><canvas id="pixel-canvas" tabindex="0" aria-label="드래곤 왕국 탐험 지도. 방향키 또는 클릭으로 이동하고 E 키로 대화하세요."></canvas>
+   <section id="first-person" aria-label="1인칭 실내" hidden></section><div id="outdoor-goal" class="outdoor-goal" hidden></div>
    <div class="pixel-hud"><div class="pixel-player"><span class="pixel-portrait">◆</span><div><b id="pixel-player-name"></b><div class="pixel-xp"><i id="pixel-xp-fill"></i></div></div></div><div class="pixel-wallet"><span class="coin-icon">G</span><b id="pixel-gold"></b></div><div id="pixel-time" class="pixel-time" hidden></div></div>
    <div class="pixel-tools">${iconButton('◈','현재 모험 의뢰','objective')}${iconButton('▤','지도 보기','map')}${iconButton('▣','나의 가방','bag')}${iconButton('☰','메뉴','menu')}</div>
    <button id="pixel-prompt" class="pixel-prompt" data-pixel="interact" hidden></button>
@@ -115,7 +118,7 @@ function pixelShell(){
    <div id="pixel-dialogue" class="pixel-dialogue" hidden></div><aside id="pixel-side" class="pixel-side" hidden></aside>
    <div class="pixel-scene-caption" id="pixel-scene-caption"></div>
   </main>`;
-  pixelGame=createPixelGame($('#pixel-canvas'),{initialScene:inPrologue()?'intro-town':'world',timeOfDay:()=>inPrologue()?goal()?.time:null,companion:()=>inPrologue()&&prologueState(view.me).step>0,teacher:teacherView,hasPet:()=>!inPrologue()&&!view.teacher&&journey()>=3,isPaused:()=>!!talk||dialog.open||objectiveOpen,resourceName:id=>GOODS[id]?.name,onPrompt:txt=>{const el=$('#pixel-prompt');if(el){el.textContent=txt;el.hidden=!txt||!!talk||objectiveOpen}},onScene:id=>{const el=$('#pixel-scene-caption');if(el){el.textContent=id==='world'?view.name:[...PLACES,...INTRO_PLACES].find(x=>x.id===id)?.name||(id==='intro-town'?'마루의 마을':'');el.classList.remove('show');void el.offsetWidth;el.classList.add('show')}},isTarget:(scene,o)=>{
+  pixelGame=createPixelGame($('#pixel-canvas'),{initialScene:inPrologue()?'intro-town':'world',timeOfDay:()=>inPrologue()?goal()?.time:null,companion:()=>inPrologue()&&prologueState(view.me).step>0,teacher:teacherView,hasPet:()=>!inPrologue()&&!view.teacher&&journey()>=3,isPaused:()=>!!talk||dialog.open||objectiveOpen||!!ROOMS[pixelGame?.scene],isFirstPerson:id=>!!ROOMS[id],resourceName:id=>GOODS[id]?.name,onPrompt:txt=>{const el=$('#pixel-prompt');if(el){el.textContent=txt;el.hidden=!txt||!!talk||objectiveOpen}},onScene:id=>{roomWork=0;renderRoom();const el=$('#pixel-scene-caption');if(el){el.textContent=id==='world'?view.name:[...PLACES,...INTRO_PLACES].find(x=>x.id===id)?.name||(id==='intro-town'?'마루의 마을':'');el.classList.remove('show');void el.offsetWidth;el.classList.add('show')}},isTarget:(scene,o)=>{
    if(view.teacher)return false;const j=goal(),target=j?.target;
    if(inPrologue())return scene==='intro-town'?(o.id===target):(scene===target&&(workbenchSeeking?o.id==='workbench':o.id===j.npc));
    if(scene==='world')return o.kind==='npc'&&o.id==='guide'&&target==='guide'||o.kind==='door'&&o.id===target;
@@ -126,6 +129,7 @@ function pixelShell(){
  const p=view.me,a=prologueState(p),intro=inPrologue();$('#pixel-player-name').textContent=intro?'마루의 하루':view.teacher?'국왕':p.name+' Lv.'+(1+Math.floor(p.xp/100));
  $('#pixel-xp-fill').style.width=(intro?a.step/PROLOGUE.length*100:p?p.xp%100:100)+'%';$('#pixel-gold').textContent=n(intro?a.wallet:p?.gold??view.enterprise);
  const time=$('#pixel-time');time.hidden=!intro;time.textContent=intro?prologueGoal(p).time:'';const bag=$('[data-pixel="bag"]');if(bag)bag.hidden=intro;
+ renderRoom();
  if(npcActivity&&dialog.open)renderNPCActivity();
  if(talk)drawTalk();
 }
@@ -149,19 +153,20 @@ function drawSmallMap(){
  if(pixelGame.scene===(intro?'intro-town':'world')){const pos=pixelGame.pos;g.fillStyle='#f4eee0';g.beginPath();g.arc(pos.x/TILE*sx,pos.y/TILE*sy,3,0,Math.PI*2);g.fill()}
 }
 function followGoal(id){
- hideSide();if(!pixelGame)return;const target=id||goal()?.target;if(!target)return;
+ finishTalk();hideSide();if(!pixelGame)return;const target=id||goal()?.target;if(!target)return;
  pendingFollow=target;continueFollow(target);
 }
 function continueFollow(target){
  if(!pixelGame||!target)return;const root=inPrologue()?'intro-town':'world',j=goal();
  if(pixelGame.scene!==root){
+  if(ROOMS[pixelGame.scene]){if(pixelGame.scene===target){pendingFollow=null;renderRoom();return;}pixelGame.leave();return;}
   if(pixelGame.scene===target){const n=pixelGame.map.interact.find(x=>workbenchSeeking&&target==='intro-work'?x.id==='workbench':j?.npc?x.id===j.npc:x.primary||x.kind==='resource');if(n)pixelGame.walkTo(n);return}
   const ex=pixelGame.map.interact.find(x=>x.kind==='exit');if(ex)pixelGame.walkTo(ex);return;
  }
  const o=pixelGame.map.interact.find(x=>x.id===target);if(o)pixelGame.walkTo(o);
 }
 const scripted={
- guide:{lines:['마루와 보낸 하루는 어땠니? 이제 네 경제생활을 시작할 시간이야. 나는 안내원 리아야.','먼저 메인 퀘스트를 따라 길드장에게 인사를 해 보렴. 금빛 느낌표를 따라가면 길을 찾을 수 있어.'],lesson:'guide'},
+ guide:{lines:['나는 안내원 리아야. 이제 네 모험을 시작할 차례야! 모험가 길드에서 네 이름을 등록해 보렴.'],lesson:'guide'},
  guildmaster:{lines:['어서 와, 새 모험가! 메인 퀘스트에서는 네 경제생활에 필요한 일을 하나씩 배울 거야. 나중에는 이곳에서 교실 활동과 배움 의뢰를 받아 골드와 경험치를 얻을 수 있어.','이제 네 집에 가서 작은 드래곤을 돌보는 법을 배워 보렴.'],lesson:'quests',choices:[['의뢰 확인','guild']]},
  questkeeper:{lines:['메인 퀘스트를 마친 것을 축하해! 이제 일일 퀘스트야. 교사가 매일 수업 퀴즈, 실천 활동, 1인 1역 같은 의뢰를 직접 등록한단다.','의뢰를 읽고 수행하거나 답을 제출하면 소득과 XP가 생겨. 자동 채점 또는 교사의 확인을 거쳐 보상을 받지. 오늘의 의뢰부터 살펴보렴.'],lesson:'daily',choices:[['오늘의 의뢰','guild']]},
  caretaker:{lines:['이 작은 드래곤이 이제 네 친구야. 먹이를 주면 친밀도와 경험치가 올라가.','가방에 있는 달빛 열매를 하나 먹여 볼래?'],lesson:'homebase',choices:[['먹이 주기','feed']]},
@@ -209,7 +214,7 @@ function drawTalk(){
  root.innerHTML=`<div class="pixel-talk-name"><span class="npc-face" data-portrait="${esc(talk.sprite||'official')}" style="--npc-color:${esc(talk.portrait)}"> </span><strong>${esc(talk.name)}</strong><button data-pixel="close-talk" aria-label="대화 닫기">×</button></div><p>${esc(talk.lines[talk.index]||'')}</p><div class="pixel-talk-options">${waiting||needs?`<button data-pixel="next-talk" class="pixel-choice">${waiting?'다음 ▸':'알겠어요 ▸'}</button>`:talk.choices.length?talk.choices.map((c,i)=>`<button class="pixel-choice" data-npc-choice="${i}">${esc(c[0])}</button>`).join('')+'<button class="pixel-choice subdued" data-pixel="close-talk">나중에</button>':'<button class="pixel-choice" data-pixel="close-talk">알겠어요</button>'}</div>`;
  const prompt=$('#pixel-prompt');if(prompt)prompt.hidden=true;
 }
-function finishTalk(){talk=null;const root=$('#pixel-dialogue');if(root){root.hidden=true;root.innerHTML=''}const prompt=$('#pixel-prompt');if(prompt&&prompt.textContent)prompt.hidden=false}
+function finishTalk(){talk=null;const root=$('#pixel-dialogue');if(root){root.hidden=true;root.innerHTML=''}const prompt=$('#pixel-prompt');if(prompt&&prompt.textContent)prompt.hidden=!!ROOMS[pixelGame?.scene];renderRoom()}
 async function nextTalk(){
  if(!talk||busy)return;
  if(talk.index<talk.lines.length-1){talk.index++;drawTalk();return}
@@ -226,6 +231,7 @@ async function choosePrologue(choice){
  if(id==='work'&&choice==='go-workbench'){finishTalk();workbenchSeeking=true;const job=pixelGame.map.interact.find(x=>x.id==='workbench');if(job)pixelGame.walkTo(job);return;}
  if(!await act({type:'advPrologue',id,choice},{quiet:false}))return;
  finishTalk();
+ if(id==='hello'){followGoal();return;}
  if(id==='work'&&choice==='prepare'){workbenchSeeking=false;showMessage('목수 마루','벤치가 완성됐어! 장인에게 가서 일한 대가를 받자.',[['장인에게 가기','follow']]);return}
  if(!inPrologue()){pendingFollow=null;pixelGame.setRoot('world');pixelShell();const guide=pixelGame.map.interact.find(o=>o.id==='guide');if(journey()===0&&guide)startNPC(guide,'world');else showSide('objective');return}
  const next=goal();showMessage('목수 마루',({hello:'좋아, 목공방으로 가 보자.',work:'일한 보람이 있네! 이제 시장에 들르자. (+90G)',market:'장을 다 봤으니 은행에 가 볼까?',bank:'저축은 내일을 준비하는 일이야. 마을 회관에도 들러 보자.',square:'오늘도 모두가 함께 마을을 지켰구나. 이제 집으로 돌아가자.'})[id]||next.hint,[['마루와 함께 가기','follow']]);
@@ -233,7 +239,7 @@ async function choosePrologue(choice){
 async function handlePixelInteraction(o,scene,engine){
  if(busy)return;
  if(inPrologue()){
-  if(o.kind==='door'){if(o.id!==goal()?.target){showMessage('목수 마루',goal().hint,[['함께 이동','follow']]);return}engine.enter(o.id);if(pendingFollow===o.id)continueFollow(o.id);return}
+  if(o.kind==='door'){if(o.id!==goal()?.target){showToast(goal().hint,true);return}engine.enter(o.id);if(ROOMS[o.id]){pendingFollow=null;renderRoom();}else if(pendingFollow===o.id)continueFollow(o.id);return}
   if(o.kind==='npc'){startNPC(o,scene);return}
   if(o.kind==='task'&&o.id==='workbench'&&goal()?.id==='work'){
    if(prologueState(view.me).prepared){showMessage('목수 마루','벤치를 완성했어. 장인에게 가자.',[['장인에게 가기','follow']]);return}
@@ -241,9 +247,9 @@ async function handlePixelInteraction(o,scene,engine){
   }
  }
  if(o.kind==='door'){
-  if(!stageAllowed(o.id)){const goal=JOURNEY[journey()];showMessage('안내원 리아',view.teacher?'아직 운영 단계에서 해금되지 않았어요.':goal.hint,[['현재 의뢰 확인','objective']]);return}
+  if(!stageAllowed(o.id)){const goal=JOURNEY[journey()];showToast(view.teacher?'아직 운영 단계에서 해금되지 않았어요.':goal.hint,true);return}
   if(!view.teacher&&BUILDINGS.some(b=>b.id===o.id)&&!view.me.unlocked.includes(o.id)){if(!await act({type:'advVisit',id:o.id}))return}
-  engine.enter(o.id);if(pendingFollow===o.id)continueFollow(o.id);return;
+  engine.enter(o.id);if(ROOMS[o.id]){pendingFollow=null;renderRoom();}else if(pendingFollow===o.id)continueFollow(o.id);return;
  }
  if(o.kind==='npc'){startNPC(o,scene);return}
  if(o.kind==='resource'&&!view.teacher){
@@ -262,14 +268,15 @@ function openNPCActivity(id){
 }
 function renderNPCActivity(){
  if(!npcActivity)return;
- const id=npcActivity,p=view.me,v=view,a=p?.adventure,head=(title,body)=>{dialog.classList.add('pixel-panel');modal(title,body)};
+ const id=npcActivity;if(id.startsWith('intro-')){renderIntroActivity(id);return;}if(id==='join-guild'){return;}if(id==='tax-ledger'){renderTaxLedger();return;}
+ const p=view.me,v=view,a=p?.adventure,head=(title,body)=>{dialog.classList.add('pixel-panel');modal(title,body)};
  const simple=(text,actions='')=>`<div class="pixel-activity-row"><div>${text}</div><div class="actions">${actions}</div></div>`;
  const available=Object.entries(GOODS).filter(([id])=>goodsCount(p,id)>0);
  if(id==='guild'){
   head('길드 의뢰',v.quests.map(q=>{const c=p&&v.claims.find(c=>c.qid===q.id&&c.day===day()&&c.status!=='반려');return simple('<b>'+esc(q.name)+'</b><small>'+esc(q.description||q.kind)+' · '+gold(q.gold)+'</small>',v.teacher?'':c?pill(c.status):q.mode==='quiz'?form('claim',select('response','선택',q.options.map(x=>[x,x])),'제출',{id:q.id}):q.mode==='written'?form('claim',textarea('response','나의 기록'),'제출',{id:q.id}):button('완료 신청',{type:'claim',id:q.id},'primary'))}).join('')||empty('지금은 의뢰가 없어요.'));return
  }
  if(id==='feed'&&p){const d=a.dragon;head(d.name+' · Lv. '+d.level,`<p>포만감 ${d.full}% · 친밀도 ${d.bond}%</p>`+['berry','fish','feed'].filter(g=>goodsCount(p,g)).map(g=>simple(itemTitle(g)+' × '+goodsCount(p,g),button('먹이 주기',{type:'advFeed',id:g},'primary'))).join('')+(journey()>=10?['egg','dragon'].filter(g=>goodsCount(p,g)).map(g=>simple(itemTitle(g),button('새 친구 맞이하기',{type:'advHatch',id:g}))).join(''):'')+form('advName',field('name','이름',d.name),'이름 바꾸기'));return}
- if(id==='journal'&&p){const tx=p.history.slice(0,100),spend=-tx.filter(x=>x.amount<0&&/구매|학생 상점|현실 보상|왕립 상단/.test(x.label)).reduce((n,x)=>n+x.amount,0);head('나의 경제 일지',`<p>지갑 <b>${gold(p.gold)}</b> · 저축 <b>${gold(p.savings)}</b></p><p>최근 소비 ${gold(spend)} · 목표 ${gold(a.goal)}</p><p>소비한 물건과 목표까지 남은 골드를 보고 다음 선택을 생각해 봐요.</p>`+form('advGoal',field('goal','저축 목표',a.goal,'number','min="1"'),'목표 설정')+tx.slice(0,12).map(x=>simple(esc(x.label),gold(x.amount))).join(''));return}
+ if(id==='journal'&&p){const tx=p.history.slice(0,100),spend=-tx.filter(x=>x.amount<0&&/구매|학생 상점|현실 보상|왕립 상단/.test(x.label)).reduce((n,x)=>n+x.amount,0);head('나의 경제 일지',`<p>지갑 <b>${gold(p.gold)}</b> · 저축 <b>${gold(p.savings)}</b></p><p>최근 소비 <b>${gold(spend)}</b> · 저축 목표까지 <b>${gold(Math.max(0,a.goal-p.savings))}</b></p><div class="room-summary">${[['학생 상점',tx.filter(x=>x.amount<0&&x.category==='학생 상점')],['현실 이용권',tx.filter(x=>x.amount<0&&x.category==='현실 보상')],['왕립 상단',tx.filter(x=>x.amount<0&&x.category==='왕립 상단')],['세금',tx.filter(x=>x.amount<0&&x.category==='세금')]].map(([label,items])=>'<div><span>'+label+'</span><b>'+gold(-items.reduce((n,x)=>n+x.amount,0))+'</b></div>').join('')}</div>`+form('advGoal',field('goal','저축 목표',a.goal,'number','min="1"'),'목표 설정')+tx.slice(0,12).map(x=>simple(esc(x.label),gold(x.amount))).join(''));return}
  if(id==='decor'&&p){head('집 꾸미기',['cape','collar','bed','lamp'].filter(g=>goodsCount(p,g)).map(g=>simple(itemTitle(g),button('장식하기',{type:'advEquip',id:g}))).join('')||'<p>꾸밀 수 있는 물건을 시장에서 구해 보세요.</p>');return}
  if(id==='list'&&p){head('내 상품 판매',available.length?form('advList',select('goods','판매할 물건',available.map(([id,g])=>[id,g.name+' · '+goodsCount(p,id)+'개']))+field('qty','수량',1,'number','min="1" max="100"')+field('price','개당 가격',10,'number','min="1" max="10000"'),'판매 등록')+'<p>판매가는 네가 정해요. 친구가 사면 골드가 들어옵니다.</p>':empty('먼저 숲에서 물건을 구해 보세요.'));return}
  if(id==='market'){head('시장 매대',v.adventure.offers.map(o=>simple('<b>'+esc(GOODS[o.goods]?.name)+'</b><small>'+esc(o.sellerName)+' · '+o.qty+'개 · '+gold(shopTotal(o.price))+'</small>',p?(o.seller===p.id?button('판매 취소',{type:'advUnlist',id:o.id}):button('구매',{type:'advBuy',id:o.id},'primary')):'')).join('')||empty('판매 상품이 아직 없어요.'));return}
@@ -282,18 +289,101 @@ function renderNPCActivity(){
  const fn=pages[id];if(fn){head(({treasury:'왕국의 공동 재정',fund:'왕국 발전 사업',trade:'왕국 무역',mint:'마법 탑',raid:'수호대 의뢰',records:'거래 기록'})[id]||'왕국 업무',fn());return}
  head('왕국 일지','<p>이곳에서 더 많은 모험을 발견해 보세요.</p>');
 }
+let roomWork=0,roomRendered='';
+const roomSummary=rows=>'<div class="room-summary">'+rows.map(([label,value])=>'<div><span>'+esc(label)+'</span><b>'+esc(value)+'</b></div>').join('')+'</div>';
+const roomChoice=(label,id,choice)=>'<button type="button" class="primary" data-intro-choice="'+esc(id+':'+choice)+'">'+esc(label)+'</button>';
+const lessonChoice=(label,id)=>'<button type="button" class="primary" data-room-lesson="'+esc(id)+'">'+esc(label)+'</button>';
+const roomSheet=(title,body)=>{dialog.classList.add('pixel-panel');modal(title,body)};
+function visibleSpots(scene){
+ if(scene.startsWith('intro-')&&(!inPrologue()||goal()?.target!==scene))return [];
+ return roomSpots(scene,{intro:inPrologue(),step:journey(),prepared:prologueState(view.me).prepared,teacher:teacherView()});
+}
+function renderRoom(){
+ if(!pixelGame)return;
+ const scene=pixelGame.scene,room=ROOMS[scene],el=$('#first-person'),worldGoal=$('#outdoor-goal');if(!el)return;
+ const j=goal(),guided=!view.teacher&&j?.target,goalPlace=[...INTRO_PLACES,...PLACES].find(p=>p.id===j?.target);
+ const nextButton=(label)=>'<button type="button" data-pixel="follow">'+esc(label)+'</button>';
+ const nextText=goalPlace?.name||(j?.target==='guide'?'안내원 리아':j?.target==='maru'?'목수 마루':j?.title);
+ $('#pixel-game').classList.toggle('in-room',!!room);
+ el.hidden=!room;
+ if(worldGoal){
+  worldGoal.hidden=!!room||!guided||talk||j.target==='maru'||(scene===j.target&&!ROOMS[scene]);
+  const text=guided?'<span>'+esc(j.title)+'</span>'+nextButton((scene==='world'||scene==='intro-town'?'':'밖으로 나가 ') +(nextText||'목적지')+'까지'):'';
+  if(worldGoal.innerHTML!==text)worldGoal.innerHTML=text;
+ }
+ if(!room){if(roomRendered){el.innerHTML='';roomRendered=''}return}
+ const spots=visibleSpots(scene),a=prologueState(view.me);
+ const active=guided&&j?.target===scene?roomGoalId(scene,journey(),a.prepared):null;
+ const path='./rooms/'+room.art+'.webp';
+ const actionMarkup=spots.map(o=>'<button type="button" class="room-spot'+(o.id===active?' active':'')+'" style="left:'+o.x+'%;top:'+o.y+'%" data-room-action="'+esc(o.id)+'" aria-label="'+esc(o.label)+'"><span class="room-spot-icon" aria-hidden="true">'+esc(o.icon)+'</span><span>'+esc(o.label)+'</span></button>').join('');
+ const guidance=guided?(j.target===scene?'<span>'+esc(j.title)+'</span>':'<span>'+esc(j.title)+'</span>'+nextButton((nextText||'다음 장소')+'로 →')):'';
+ if(roomRendered!==scene){
+  el.innerHTML='<div class="room-ambience" style="background-image:url('+path+')"></div><div class="room-frame"><img class="room-image" src="'+path+'" alt="'+esc(room.title)+' 정면 실내 풍경" draggable="false"><div id="room-spots"></div></div><div class="room-location">'+esc(room.title)+'</div><button type="button" class="room-exit" data-pixel="leave-room">← 밖으로</button><div class="room-goal" id="room-goal"></div>';
+  roomRendered=scene;
+ }
+ const spotsEl=$('#room-spots'),goalEl=$('#room-goal');if(spotsEl.innerHTML!==actionMarkup)spotsEl.innerHTML=actionMarkup;if(goalEl.innerHTML!==guidance)goalEl.innerHTML=guidance;
+}
+function renderIntroActivity(id){
+ const a=prologueState(view.me),p=goal()?.id;
+ if(id==='intro-workbench'&&p==='work'&&!a.prepared){
+  const steps=['목재 다듬기','판자 조립하기','망치로 벤치 완성'];
+  roomSheet('목공 작업대','<div class="room-task"><b>⚒</b><span>마을 벤치 제작 '+roomWork+' / 3</span></div><div class="room-work-progress">'+steps.map((_,i)=>'<i class="'+(i<roomWork?'done':'')+'"></i>').join('')+'</div><div class="room-action-buttons"><button class="primary" data-room-work>'+steps[Math.min(roomWork,2)]+'</button></div>');return;
+ }
+ if(id==='intro-wage'&&p==='work'&&a.prepared){roomSheet('임금 봉투',roomSummary([['벤치 제작 임금','100 G'],['소득세 (10%)','− 10 G'],['실수령액','90 G']])+'<div class="room-action-buttons">'+roomChoice('임금 받기','work','work')+'</div>');return;}
+ if((id==='intro-food'||id==='intro-decor')&&p==='market'){
+  const decor=id==='intro-decor',cost=decor?40:20,tax=cost/10;
+  roomSheet(decor?'먹이와 장식':'드래곤 먹이','<div class="room-task"><b>'+(decor?'🎀':'🍓')+'</b><span>'+(decor?'먹이 + 비단 장식':'신선한 드래곤 먹이')+'</span></div>'+roomSummary([['상품값',gold(cost)],['부가가치세',gold(tax)],['결제 금액',gold(cost+tax)],['결제 후 남은 돈',gold(a.wallet-cost-tax)]])+'<div class="room-action-buttons">'+roomChoice('구매하기','market',decor?'decor':'food')+'</div>');return;
+ }
+ if(id==='intro-saving'&&p==='bank'){roomSheet('예금 창구',roomSummary([['지갑',gold(a.wallet)],['예금',gold(a.savings)]])+'<p>집을 고칠 때 쓸 돈을 얼마나 맡길까?</p><div class="room-action-buttons">'+roomChoice('20 G 저축','bank','save20')+roomChoice('40 G 저축','bank','save40')+roomChoice('지갑에 두기','bank','keep')+'</div>');return;}
+ if((id==='intro-well'||id==='intro-bridge')&&p==='square'){
+  const well=id==='intro-well';roomSheet(well?'모두의 우물':'안전한 나무다리','<div class="room-task"><b>'+(well?'💧':'🌉')+'</b><span>'+(well?'주민 모두가 깨끗한 물을 이용할 수 있어요.':'주민과 상인이 안전하게 강을 건널 수 있어요.')+'</span></div>'+roomSummary([['마루가 오늘 낸 세금',gold(a.tax)],['마을 시설','주민의 세금으로 마련']])+'<p>다른 주민들과 의견을 나누어 결정해요.</p><div class="room-action-buttons">'+roomChoice('이 시설에 의견 남기기','square',well?'well':'bridge')+'</div>');return;
+ }
+ if(id==='intro-review'&&p==='home'){roomSheet('하루의 장부',roomSummary([['아침 지갑','30 G'],['임금',gold(a.earned)],['물건값','− '+gold(a.spent)],['소득세와 부가가치세','− '+gold(a.tax)],['저축',gold(a.savings)],['남은 지갑',gold(a.wallet)]])+'<p>일한 대가를 받고, 필요한 물건을 사고, 나중을 위해 남겨 두었어요. 세금은 함께 쓰는 시설을 만드는 데 보탬이 됩니다.</p><div class="room-action-buttons">'+roomChoice('나의 모험 시작하기','home','finish')+'</div>');return;}
+}
+async function chooseRoomIntro(id,choice){
+ if(!inPrologue()||goal()?.id!==id||busy)return;
+ if(!await act({type:'advPrologue',id,choice}))return;
+ close();finishTalk();pendingFollow=null;
+ if(id==='work'&&choice==='prepare'){showToast('벤치가 완성됐어요. 임금 봉투를 확인하세요.');renderRoom();return}
+ if(!inPrologue()){
+  pixelGame.setRoot('world');pixelShell();const guide=pixelGame.map.interact.find(o=>o.id==='guide');if(journey()===0&&guide)startNPC(guide,'world');else showToast('나의 모험을 시작해 보세요.');return;
+ }
+ showToast(({work:'실수령액 90 G를 받았어요.',market:'구매했어요.',bank:'선택한 골드가 기록되었어요.',square:'공동시설에 의견을 남겼어요.'})[id]||'활동 완료');renderRoom();
+}
+async function roomAction(id){
+ if(busy||!pixelGame||!visibleSpots(pixelGame.scene).some(o=>o.id===id))return;
+ hideSide();finishTalk();
+ if(id.startsWith('intro-')){npcActivity=id;renderIntroActivity(id);return;}
+ if(id.startsWith('teacher:')){await go(id.split(':')[1]);return;}
+ if(id==='join-guild'){npcActivity=id;roomSheet('모험가 등록','<p>길드에서 의뢰를 받아 골드와 경험치를 얻을 수 있어요.</p><div class="room-action-buttons">'+lessonChoice('모험가로 등록하기','quests')+'</div>');return;}
+ if(id==='tax-ledger'){npcActivity=id;renderTaxLedger();return;}
+ const lesson=ROOM_LESSONS[id];
+ if(lesson&&journey()===TALK_STEP[lesson]){if(!await act({type:'advJourney',id:lesson}))return;}
+ if(id==='guild'&&!dailyUnlocked(journey()))return;
+ if(id==='treasury'&&!cooperativeUnlocked(journey()))return;
+ openNPCActivity(id);
+}
+function renderTaxLedger(){
+ roomSheet('왕국 세금 장부',roomSummary([['국고',gold(view.treasury)],['소득세',view.settings.incomeTax+'%'],['부가가치세',view.settings.vat+'%']])+'<p>세금은 우물과 다리, 드래곤 보호구역처럼 함께 쓰는 시설로 돌아갑니다.</p>'+(journey()===9?'<div class="room-action-buttons">'+lessonChoice('장부 확인 완료','treasury')+'</div>':''));
+}
+
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b||!pixelGame)return;
+ if(b.dataset.roomAction){await roomAction(b.dataset.roomAction);return;}
+ if(b.hasAttribute('data-room-work')){if(busy||npcActivity!=='intro-workbench'||goal()?.id!=='work')return;roomWork++;if(roomWork>=3){await chooseRoomIntro('work','prepare');}else renderIntroActivity('intro-workbench');return;}
+ if(b.dataset.introChoice){const [id,choice]=b.dataset.introChoice.split(':');await chooseRoomIntro(id,choice);return;}
+ if(b.dataset.roomLesson){const id=b.dataset.roomLesson;if(!view.teacher&&journey()===TALK_STEP[id]&&await act({type:'advJourney',id})){close();renderRoom();showToast('다음 모험: '+(JOURNEY[journey()]?.title||'왕국 생활'));}return;}
  if(b.dataset.npcChoice!==undefined&&talk){const choice=talk.choices[Number(b.dataset.npcChoice)];if(choice){if(talk.prologue)await choosePrologue(choice[1]);else openNPCActivity(choice[1])}return}
  if(b.dataset.pixelDest){followGoal(b.dataset.pixelDest);return}
  const a=b.dataset.pixel;if(!a)return;
  if(a==='replay-intro'&&session.demo&&!view.teacher){const p=demo.players.find(x=>x.id===actor);p.adventure.prologue=newPrologue();saveDemo();view=userView(demo,actor);destroyPixel();render();return}
+ if(a==='leave-room'){pendingFollow=null;finishTalk();hideSide();pixelGame.leave();return;}
  if(a==='close-talk')finishTalk();else if(a==='next-talk')await nextTalk();else if(a==='interact')pixelGame.interact();else if(a==='close-side')hideSide();else if(a==='follow')followGoal();else if(['menu','map','objective'].includes(a))showSide(a);else if(a==='bag')openNPCActivity('bag');else if(a==='records')openNPCActivity(view.teacher?'records':'journal');
 });
 document.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-pixel-dir]');if(b&&pixelGame){e.preventDefault();b.setPointerCapture?.(e.pointerId);pixelGame.touchStart(b.dataset.pixelDir)}});
 document.addEventListener('pointerup',()=>pixelGame?.touchEnd());
 document.addEventListener('pointercancel',()=>pixelGame?.touchEnd());
-document.addEventListener('keydown',e=>{if(!pixelGame||dialog.open)return;if(e.key==='Escape'&&talk)finishTalk();else if(e.key==='Escape'&&objectiveOpen)hideSide();else if(e.key.toLowerCase()==='m'&&!talk)showSide('map')});
+document.addEventListener('keydown',e=>{if(!pixelGame||dialog.open)return;if(e.key==='Escape'&&talk)finishTalk();else if(e.key==='Escape'&&objectiveOpen)hideSide();else if(e.key==='Escape'&&ROOMS[pixelGame.scene]){pendingFollow=null;pixelGame.leave()}else if(e.key.toLowerCase()==='m'&&!talk)showSide('map')});
 const itemTitle=id=>GOODS[id]?.icon+' '+GOODS[id]?.name;
 const goodsCount=(p,id)=>p?.adventure?.bag?.[id]||0;
 const shopTotal=price=>price+Math.floor(price*view.settings.vat/100);
