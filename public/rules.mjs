@@ -1,3 +1,4 @@
+import {initAdventure,applyAdventure,adventureView} from './adventure.mjs';
 export const ROLE = {citizen:"모험가",merchant:"아이템 상인 길드",tax:"왕실 징수원",bank:"골드 금고지기",fund:"길드 스폰서",trade:"이세계 무역상",mint:"왕실 대마법사",audit:"감사원"};
 export const ROLES = Object.keys(ROLE);
 export const BUILDINGS = [
@@ -77,6 +78,7 @@ function corporateTax(s){let profit=Math.max(0,s.enterpriseProfit),t=tax(profit,
 function settle(s,id,percent){const pr=s.projects.find(x=>x.id===id&&x.open);assert(pr,"이미 종료되었거나 없는 사업이에요.");pr.open=false;pr.result=percent;for(const st of pr.stakes){const p=playerBy(s,st.pid),gross=Math.max(0,st.amount+Math.floor(st.amount*percent/100)),gain=Math.max(0,gross-st.amount),t=tax(gain,s.settings.investmentTax);increase(p,gross-t);personal(s,p,`투자 정산: ${pr.title}`,gross);payTax(s,p,t,"투자 수익세");st.payout=gross-t;}}
 const teacherOnly=p=>assert(!p,"교사만 처리할 수 있어요.");
 export function apply(s,actor,a){
+ if(String(a.type).startsWith("adv")&&applyAdventure(s,actor,a))return s;
  const p=actor==="teacher"?null:playerBy(s,actor);
  const student=()=>assert(p,"모험가 화면에서만 이용할 수 있어요.");
  const gate=id=>requireGate(s,p,id);
@@ -88,14 +90,14 @@ export function apply(s,actor,a){
  for(const k of ["incomeTax","vat","interestTax","corpTax","investmentTax","tariff","interest","loanRate","baseRate"])if(x[k]!=null)s.settings[k]=number(x[k],0,50);
  for(const k of ["goal","startGold","exchange","priceIndex","burden"])if(x[k]!=null)s.settings[k]=number(x[k],k==="startGold"||k==="burden"?0:1,k==="priceIndex"?300:k==="exchange"?100:100000);
  if(x.festival!=null)s.settings.festival=string(x.festival,60);break;}
- case "claim":{student();gate("quests");const q=s.quests.find(x=>x.id===a.id);assert(q,"퀘스트가 없어요.");assert(!s.claims.some(x=>x.pid===p.id&&x.qid===q.id&&x.day===day()&&x.status!=="반려"),"오늘 이미 신청했어요.");s.claims.unshift({id:uid(),pid:p.id,qid:q.id,name:q.name,gold:q.gold,xp:q.xp,day:day(),status:"대기"});break;}
+ case "claim":{student();gate("quests");const q=s.quests.find(x=>x.id===a.id);assert(q,"퀘스트가 없어요.");assert(!s.claims.some(x=>x.pid===p.id&&x.qid===q.id&&x.day===day()&&x.status!=="반려"),"오늘 이미 신청했어요.");const response=String(a.response??"").trim().slice(0,500);if(q.mode==="quiz"){assert(response===q.answer,"다시 생각해 보세요.");reward(s,p,q.gold,q.xp,q.name);}else if(q.mode==="written")assert(response.length>0,"답변을 작성해 주세요.");s.claims.unshift({id:uid(),pid:p.id,qid:q.id,name:q.name,gold:q.gold,xp:q.xp,day:day(),status:q.mode==="quiz"?"승인":"대기",response});break;}
  case "claimReview":{teacher();const c=s.claims.find(x=>x.id===a.id&&x.status==="대기");assert(c,"이미 처리된 신청이에요.");c.status=a.ok?"승인":"반려";if(a.ok)reward(s,playerBy(s,c.pid),c.gold,c.xp,c.name);break;}
- case "addQuest":{teacher();s.quests.push({id:uid(),name:string(a.name,50),gold:number(a.gold,0,10000),xp:number(a.xp,0,1000),kind:string(a.kind,20)});break;}
+ case "addQuest":{teacher();s.quests.push({id:uid(),name:string(a.name,50),gold:number(a.gold,0,10000),xp:number(a.xp,0,1000),kind:string(a.kind,20),description:String(a.description??"").slice(0,500),mode:["quiz","written"].includes(a.mode)?a.mode:"manual",answer:a.mode==="quiz"?string(a.answer,100):null,options:a.mode==="quiz"?String(a.options||"").split("|").map(x=>x.trim()).filter(Boolean).slice(0,6):[]});if(a.mode==="quiz"){const q=s.quests.at(-1);assert(q.options.length>=2&&q.options.includes(q.answer),"선택지와 정답이 일치해야 해요.");}break;}
  case "removeQuest":{teacher();s.quests=s.quests.filter(x=>x.id!==a.id);break;}
  case "reward":{teacher();reward(s,playerBy(s,a.pid),number(a.gold,0,100000),number(a.xp,0,10000),string(a.label,50));break;}
  case "burden":{teacher();const t=playerBy(s,a.pid),amt=number(a.amount,0,10000);affordability(t,amt);t.gold-=amt;payTax(s,t,amt,"환경·질서 복구 부담금");s.pollution=Math.max(0,(s.pollution||0)-5);personal(s,t,`복구 사유: ${string(a.label,60)}`,0);break;}
  case "buy":{student();gate("shop");const it=s.items.find(x=>x.id===a.id);assert(it&&it.stock>0,"품절된 상품이에요.");const base=Math.ceil(it.price*s.settings.priceIndex/100),t=tax(base,s.settings.vat),cost=base+t;affordability(p,cost);p.gold-=cost;it.stock--;s.enterprise+=base;s.enterpriseProfit+=base-it.cost;personal(s,p,`상점 구매: ${it.name}`,-base);payTax(s,p,t,"부가가치세");p.inventory.unshift({id:uid(),name:it.name,at:ts(),used:false});break;}
- case "useItem":{student();const item=p.inventory.find(x=>x.id===a.id&&!x.used);assert(item,"이미 사용했거나 없는 아이템이에요.");item.used=true;break;}
+ case "useItem":{student();assert(!s.adventure,"이용권은 교사에게 사용을 신청해 주세요.");const item=p.inventory.find(x=>x.id===a.id&&!x.used);assert(item,"이미 사용했거나 없는 아이템이에요.");item.used=true;break;}
  case "addItem":{requireManager(s,p,"merchant");gate("shop");const d={name:string(a.name,40),price:number(a.price),cost:number(a.cost,0,100000),stock:number(a.stock,1,1000)};if(p)req(s,"item",p,d);else approveRequest(s,{type:"item",data:d});break;}
  case "editItem":{teacher();const it=s.items.find(x=>x.id===a.id);assert(it,"상품이 없어요.");it.price=number(a.price);it.stock=number(a.stock,0,1000);break;}
  case "corpTax":{requireManager(s,p,"merchant");gate("shop");if(p)req(s,"corpTax",p,{});else corporateTax(s);break;}
@@ -108,8 +110,8 @@ export function apply(s,actor,a){
  case "invest":{student();gate("fund");const pr=s.projects.find(x=>x.id===a.id&&x.open);assert(pr,"투자 기간이 끝났어요.");const n=number(a.amount,1,100000);affordability(p,n);p.gold-=n;pr.stakes.push({pid:p.id,amount:n});personal(s,p,`투자: ${pr.title}`,-n);break;}
  case "addProject":{requireManager(s,p,"fund");gate("fund");const d={title:string(a.title,50),description:string(a.description,160)};if(p)req(s,"project",p,d);else approveRequest(s,{type:"project",data:d});break;}
  case "settle":{requireManager(s,p,"fund");gate("fund");const d={id:a.id,percent:number(a.percent,-100,100)};assert(s.projects.some(x=>x.id===d.id&&x.open),"이미 종료된 사업이에요.");if(p)req(s,"settle",p,d);else settle(s,d.id,d.percent);break;}
- case "importBuy":{student();gate("trade");const it=s.imports.find(x=>x.id===a.id&&x.stock>0);assert(it,"품절이에요.");const base=it.foreign*s.settings.exchange,t=tax(base,s.settings.tariff);affordability(p,base+t);p.gold-=base+t;it.stock--;personal(s,p,`수입품 구매: ${it.name}`,-base);payTax(s,p,t,"관세");p.inventory.unshift({id:uid(),name:it.name,at:ts(),used:false});break;}
- case "addImport":{requireManager(s,p,"trade");gate("trade");const d={name:string(a.name,40),foreign:number(a.foreign,1,10000),stock:number(a.stock,1,1000)};if(p)req(s,"import",p,d);else approveRequest(s,{type:"import",data:d});break;}
+ case "importBuy":{student();assert(!s.adventure,"무역은 왕립 상단이 진행해요.");gate("trade");const it=s.imports.find(x=>x.id===a.id&&x.stock>0);assert(it,"품절이에요.");const base=it.foreign*s.settings.exchange,t=tax(base,s.settings.tariff);affordability(p,base+t);p.gold-=base+t;it.stock--;personal(s,p,`수입품 구매: ${it.name}`,-base);payTax(s,p,t,"관세");p.inventory.unshift({id:uid(),name:it.name,at:ts(),used:false});break;}
+ case "addImport":{if(s.adventure)teacher();requireManager(s,p,"trade");gate("trade");const d={name:string(a.name,40),foreign:number(a.foreign,1,10000),stock:number(a.stock,1,1000)};if(p)req(s,"import",p,d);else approveRequest(s,{type:"import",data:d});break;}
  case "policy":{requireManager(s,p,"mint");gate("mint");const d={baseRate:number(a.baseRate,0,50),interest:number(a.baseRate,0,50),priceIndex:number(a.priceIndex,1,300),exchange:number(a.exchange,1,100),tariff:number(a.tariff,0,50)};if(p)req(s,"policy",p,d);else approveRequest(s,{type:"policy",data:d});break;}
  case "mint":{requireManager(s,p,"mint");gate("mint");const d={pid:playerBy(s,a.pid).id,amount:number(a.amount,1,10000)};if(p)req(s,"mint",p,d);else approveRequest(s,{type:"mint",data:d});break;}
  case "requestReview":{teacher();const r=s.requests.find(x=>x.id===a.id&&x.status==="대기");assert(r,"이미 처리됐어요.");if(a.ok)approveRequest(s,r);r.status=a.ok?"승인":"반려";break;}
@@ -128,10 +130,10 @@ export function apply(s,actor,a){
 }
 export function userView(s,actor){
 const teacher=actor==="teacher",me=teacher?null:playerBy(s,actor),manager=teacher||me.role==="tax"||me.role==="audit",banker=teacher||me.role==="bank",mint=teacher||me.role==="mint";
-const {teacherHash,ops,players,ledger,claims,loans,requests,proposals,projects,raid,raidHistory,...rest}=s;
-const visiblePlayers=players.map(({hash,history,inventory,unlocked,...p})=>teacher?{...p,history,inventory,unlocked}: manager||banker||mint?{id:p.id,name:p.name,role:p.role}:{id:p.id,role:p.role});
+const {teacherHash,ops,players,ledger,claims,loans,requests,proposals,projects,raid,raidHistory,adventure,quests,...rest}=s;
+const visiblePlayers=players.map(({hash,history,inventory,unlocked,adventure,...p})=>teacher?{...p,history,inventory,unlocked,adventure}: manager||banker||mint?{id:p.id,name:p.name,role:p.role}:{id:p.id,role:p.role});
 const own=me?(({hash,...p})=>p)(me):null;
-return {...rest,teacher,me:own,players:visiblePlayers,
+return {...rest,quests:quests.map(q=>teacher?q:(({answer,...safe})=>safe)(q)),adventure:adventure?adventureView(s,actor):null,teacher,me:own,players:visiblePlayers,
  ledger:ledger.map(({pid,privateNote,...l})=>teacher?{...l,pid,privateNote}:l),
  claims:claims.filter(c=>teacher||c.pid===actor),
  loans:loans.filter(l=>banker||l.pid===actor),

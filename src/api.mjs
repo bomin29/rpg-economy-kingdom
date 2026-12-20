@@ -1,3 +1,4 @@
+import {initAdventure} from '../public/adventure.mjs';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {newKingdom,createPlayer,apply,userView} from '../public/rules.mjs';
 const hash=x=>createHash('sha256').update(x).digest('hex');
@@ -19,7 +20,7 @@ export function makeHandler(store) {
    if(type==="create"){
     for(let i=0;i<4;i++){
      const code=randomBytes(6).toString("hex").toUpperCase();
-     let s;try{s=newKingdom(data.name,code,hash(token))}catch(e){return fail(e.message)}
+     let s;try{s=initAdventure(newKingdom(data.name,code,hash(token)))}catch(e){return fail(e.message)}
      const r=await store.setJSON(code,s,{onlyIfNew:true});
      if(r.modified)return response({code,view:userView(s,"teacher")},201);
     }
@@ -31,6 +32,7 @@ export function makeHandler(store) {
     if(!current?.data)return fail("왕국 또는 접속 코드가 올바르지 않아요.",401);
     const s=current.data, actor=auth(s,token);
     if(!actor)return fail("왕국 또는 접속 코드가 올바르지 않아요.",401);
+    initAdventure(s);
     if(type==="view")return response({view:userView(s,actor)});
     if(type!=="action"||!action||typeof action!=="object")return fail("활동을 확인해 주세요.");
     if(typeof opId!=="string"||!/^[-a-f0-9]{36}$/i.test(opId))return fail("요청 식별자가 없어요.");
@@ -48,7 +50,7 @@ export function makeHandler(store) {
       apply(s,actor,action);
      }
     }catch(e){return fail(e.message)}
-    s.ops.push({id:opId,actor});if(s.ops.length>1000)s.ops=s.ops.slice(-1000);
+    initAdventure(s);s.ops.push({id:opId,actor});if(s.ops.length>1000)s.ops=s.ops.slice(-1000);
     const r=await store.setJSON(code,s,{onlyIfMatch:current.etag});
     if(r.modified)return response({view:userView(s,actor)});
    }

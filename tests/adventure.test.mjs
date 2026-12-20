@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {newKingdom,createPlayer,apply,userView} from '../public/rules.mjs';
+import {initAdventure} from '../public/adventure.mjs';
+const fixture=()=>{const s=newKingdom('용 왕국','TEST');const a=createPlayer(s,'A'),b=createPlayer(s,'B');initAdventure(s);return {s,a,b}};
+test('gather, daily limit, crafting, listing inventory, tax and purchase transfer',()=>{
+ const {s,a,b}=fixture();s.adventure.gatherLimit=5;
+ for(let i=0;i<3;i++)apply(s,a.id,{type:'advGather',region:'forest',goods:'wood'});
+ apply(s,a.id,{type:'advCraft',id:'bed'});
+ assert.equal(a.adventure.bag.wood,0);
+ apply(s,a.id,{type:'advList',goods:'bed',qty:1,price:20});
+ assert.equal(a.adventure.bag.bed,0);
+ const id=s.adventure.offers[0].id;
+ assert.throws(()=>apply(s,a.id,{type:'advBuy',id}));
+ apply(s,b.id,{type:'advBuy',id});
+ assert.equal(a.gold,120);assert.equal(b.gold,78);assert.equal(s.treasury,2);assert.equal(b.adventure.bag.bed,1);assert.equal(a.adventure.profit,20);
+ assert.throws(()=>apply(s,b.id,{type:'advBuy',id}));
+ assert.throws(()=>apply(s,a.id,{type:'advGather',region:'forest',goods:'ore'}));
+ apply(s,a.id,{type:'advGather',region:'valley',goods:'egg'});
+ assert.throws(()=>apply(s,a.id,{type:'advGather',region:'forest',goods:'berry'}));
+ apply(s,b.id,{type:'advEquip',id:'bed'});assert.deepEqual(b.adventure.equipped,['bed']);
+ assert.equal(userView(s,b.id).adventure.offers.length,0);assert.equal(userView(s,b.id).players[0].adventure,undefined);
+});
+test('dragon, real reward purchase, redeem teacher authorization and no double-use',()=>{
+ const {s,a,b}=fixture();apply(s,a.id,{type:'advFeed',id:'berry'});assert.equal(a.adventure.dragon.xp,10);
+ const item=s.items.find(x=>x.price===50);
+ apply(s,a.id,{type:'advRewardBuy',id:item.id});assert.equal(a.gold,45);const i=a.inventory[0];apply(s,a.id,{type:'advRedeem',id:i.id});
+ assert.throws(()=>apply(s,b.id,{type:'advRedeemReview',pid:a.id,id:i.id,ok:true}));
+ apply(s,'teacher',{type:'advRedeemReview',pid:a.id,id:i.id,ok:true});assert.equal(i.used,true);
+ assert.throws(()=>apply(s,a.id,{type:'advRedeem',id:i.id}));
+});
+test('teacher-only virtual kingdom imports and custom daily quiz',()=>{
+ const {s,a}=fixture();assert.throws(()=>apply(s,a.id,{type:'advImport',id:'silk',qty:1}));
+ assert.throws(()=>apply(s,'teacher',{type:'advImport',id:'silk',qty:1}));
+ apply(s,'teacher',{type:'advFundRoyal',amount:100});apply(s,'teacher',{type:'advImport',id:'silk',qty:2});assert.equal(s.adventure.royalStock.silk,2);
+ apply(s,a.id,{type:'advRoyalBuy',id:'silk'});assert.equal(a.adventure.bag.silk,1);
+ apply(s,'teacher',{type:'addQuest',name:'수업 복습',gold:20,xp:5,kind:'교과',mode:'quiz',answer:'수입',options:'수입|수출'});
+ const q=s.quests.at(-1);assert.equal(userView(s,a.id).quests.at(-1).answer,undefined);
+ apply(s,a.id,{type:'advVisit',id:'quests'});assert.throws(()=>apply(s,a.id,{type:'claim',id:q.id,response:'수출'}));apply(s,a.id,{type:'claim',id:q.id,response:'수입'});
+ assert.equal(s.claims[0].status,'승인');assert.throws(()=>apply(s,a.id,{type:'claim',id:q.id,response:'수입'}));
+});
