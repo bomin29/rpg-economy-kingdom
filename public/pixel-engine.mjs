@@ -17,7 +17,10 @@ export function createPixelGame(canvas,hooks){
  }
  function closest(){let nearest=null,d=Infinity;for(const o of map.interact){const gap=dist(pos,o);if(gap<d){d=gap;nearest=o}}return d<=TILE*1.65?nearest:null}
  function approach(o){
-  if(!o||paused())return;const p=closestWalkable(map,o.x,o.y);if(!p)return;stop();target=o;route=findPath(map,pos,p);if(dist(pos,p)<8){route=[];trigger(o)}
+  if(!o||paused())return;
+  // Stop a comfortable distance from a person so neither sprite hides the other.
+  let p;if(o.kind==='npc'){const choices=[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy])=>({x:o.x+dx*TILE,y:o.y+dy*TILE})).filter(q=>walkable(map,q.x,q.y)&&!map.interact.some(n=>n.kind==='npc'&&dist(n,q)<18));choices.sort((a,b)=>dist(pos,a)-dist(pos,b));p=choices.find(q=>findPath(map,pos,q).length)}else p=closestWalkable(map,o.x,o.y);
+  if(!p)return;stop();target=o;route=findPath(map,pos,p);if(dist(pos,p)<8){route=[];trigger(o)}
  }
  function clickGround(e){if(paused()||dead)return;const r=canvas.getBoundingClientRect(),x=cam.x+(e.clientX-r.left)*ww/r.width,y=cam.y+(e.clientY-r.top)*hh/r.height;
   let hit=null,best=Infinity;
@@ -30,7 +33,7 @@ export function createPixelGame(canvas,hooks){
   if(hit){approach(hit);return}
   if(!walkable(map,x,y))return;stop();route=findPath(map,pos,{x,y});
  }
- function trigger(o){stop();if(!o||paused())return;if(o.kind==='exit'){setScene('world');return}hooks.onInteract(o,scene,api)}
+ function trigger(o){stop();if(!o||paused())return;if(o.kind==='npc'){const dx=o.x-pos.x,dy=o.y-pos.y;face=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down')}if(o.kind==='exit'){setScene('world');return}hooks.onInteract(o,scene,api)}
  function interact(){if(paused())return;const o=closest();if(o)trigger(o)}
  function keyDown(e){if(dead||paused()||e.ctrlKey||e.metaKey||e.altKey||e.target?.matches?.('input,textarea,select,[contenteditable]'))return;const key=e.key.toLowerCase();if(dirs[key]){e.preventDefault();route=[];target=null;keys.add(key)}else if(key==='e'&&!e.repeat){e.preventDefault();interact()}}
  function keyUp(e){keys.delete(e.key.toLowerCase())}
