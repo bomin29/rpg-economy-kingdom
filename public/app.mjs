@@ -298,11 +298,17 @@ function visibleSpots(scene){
  if(scene.startsWith('intro-')&&(!inPrologue()||goal()?.target!==scene))return [];
  return roomSpots(scene,{intro:inPrologue(),step:journey(),prepared:prologueState(view.me).prepared,teacher:teacherView()});
 }
+const roomPreloads=new Map();
+function preloadRoom(id){
+ const art=ROOMS[id]?.art;if(!art||roomPreloads.has(art))return;
+ const img=new Image();img.decoding='async';img.src='./rooms/'+art+'.webp';roomPreloads.set(art,img);
+}
 function renderRoom(){
  if(!pixelGame)return;
  const scene=pixelGame.scene,room=ROOMS[scene],el=$('#first-person'),worldGoal=$('#outdoor-goal');if(!el)return;
  const j=goal(),guided=!view.teacher&&j?.target,goalPlace=[...INTRO_PLACES,...PLACES].find(p=>p.id===j?.target);
  const nextButton=(label)=>'<button type="button" data-pixel="follow">'+esc(label)+'</button>';
+ preloadRoom(scene);preloadRoom(j?.target);if(j?.target==='maru')preloadRoom('intro-work');
  const nextText=goalPlace?.name||(j?.target==='guide'?'안내원 리아':j?.target==='maru'?'목수 마루':j?.title);
  $('#pixel-game').classList.toggle('in-room',!!room);
  el.hidden=!room;
@@ -316,7 +322,7 @@ function renderRoom(){
  const active=guided&&j?.target===scene?roomGoalId(scene,journey(),a.prepared):null;
  const path='./rooms/'+room.art+'.webp';
  const actionMarkup=spots.map(o=>'<button type="button" class="room-spot'+(o.id===active?' active':'')+'" style="left:'+o.x+'%;top:'+o.y+'%" data-room-action="'+esc(o.id)+'" aria-label="'+esc(o.label)+'"><span class="room-spot-icon" aria-hidden="true">'+esc(o.icon)+'</span><span>'+esc(o.label)+'</span></button>').join('');
- const guidance=guided?(j.target===scene?'<span>'+esc(j.title)+'</span>':'<span>'+esc(j.title)+'</span>'+nextButton((nextText||'다음 장소')+'로 →')):'';
+ const guidance=guided?(j.target===scene?'<span>'+esc(j.title)+'</span>':'<span>'+esc(j.title)+'</span>'+nextButton((nextText||'다음 장소')+' 이동 →')):'';
  if(roomRendered!==scene){
   el.innerHTML='<div class="room-ambience" style="background-image:url('+path+')"></div><div class="room-frame"><img class="room-image" src="'+path+'" alt="'+esc(room.title)+' 정면 실내 풍경" draggable="false"><div id="room-spots"></div></div><div class="room-location">'+esc(room.title)+'</div><button type="button" class="room-exit" data-pixel="leave-room">← 밖으로</button><div class="room-goal" id="room-goal"></div>';
   roomRendered=scene;

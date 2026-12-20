@@ -22,7 +22,7 @@ export function createPixelGame(canvas,hooks){
   if(!o||paused())return;
   // Stop a comfortable distance from a person so neither sprite hides the other.
   let p;if(o.kind==='npc'){const choices=[[1.2,0],[-1.2,0],[0,1.55],[0,-1.55]].map(([dx,dy])=>({x:o.x+dx*TILE,y:o.y+dy*TILE})).filter(q=>walkable(map,q.x,q.y)&&!map.interact.some(n=>n.kind==='npc'&&dist(n,q)<18));choices.sort((a,b)=>dist(pos,a)+Math.abs(a.y-o.y)*.8-dist(pos,b)-Math.abs(b.y-o.y)*.8);p=choices.find(q=>findPath(map,pos,q).length)}else p=closestWalkable(map,o.x,o.y);
-  if(!p)return;stop();target=o;route=findPath(map,pos,p);if(dist(pos,p)<8){route=[];trigger(o)}
+  if(!p)return;stop();route=findPath(map,pos,p);if(!route.length)return;target=o;if(dist(pos,p)<8){route=[];trigger(o)}
  }
  function clickGround(e){if(paused()||dead)return;const r=canvas.getBoundingClientRect(),x=cam.x+(e.clientX-r.left)*ww/r.width,y=cam.y+(e.clientY-r.top)*hh/r.height;
   let hit=null,best=Infinity;
@@ -48,7 +48,7 @@ export function createPixelGame(canvas,hooks){
    for(const k of keys){dx+=dirs[k][0];dy+=dirs[k][1]}if(touch&&dirs[touch]){dx+=dirs[touch][0];dy+=dirs[touch][1]}
    if(dx||dy){const mag=Math.hypot(dx,dy);moving=move(dx/mag*speed*dt,dy/mag*speed*dt)}
    else if(route.length){
-    let left=speed*dt;while(left>0&&route.length){const next=route[0],d=dist(pos,next);if(d<1){route.shift();continue}const v=Math.min(left,d);const ok=move((next.x-pos.x)/d*v,(next.y-pos.y)/d*v);if(!ok){route=[];target=null;break}moving=true;left-=v;if(d<=v+.1)route.shift()}
+    let left=speed*dt;while(left>1e-6&&route.length){const next=route[0],d=dist(pos,next);if(d<1e-6){pos={x:next.x,y:next.y};route.shift();continue}const v=Math.min(left,d),dx=(next.x-pos.x)/d*v,dy=(next.y-pos.y)/d*v;const q=v===d?next:{x:pos.x+dx,y:pos.y+dy};if(!walkable(map,q.x,q.y)){const dest=route.at(-1),newRoute=findPath(map,pos,dest);if(newRoute.length&&dist(pos,newRoute[0])>1e-6)route=newRoute;else{route=[];target=null}break}move(dx,dy);pos={x:q.x,y:q.y};moving=true;left-=v;if(v===d)route.shift()}
     if(!route.length&&target){const arrived=target;target=null;trigger(arrived)}
    }
   }else if(moving||keys.size||touch){stop()}
@@ -68,7 +68,7 @@ export function createPixelGame(canvas,hooks){
   if(prompt!==lastPrompt){lastPrompt=prompt;hooks.onPrompt?.(prompt)}
   frame=requestAnimationFrame(loop);
  }
- const blur=()=>stop();
+ const blur=()=>{keys.clear();touch=null};
  canvas.addEventListener('click',clickGround);window.addEventListener('keydown',keyDown);window.addEventListener('keyup',keyUp);window.addEventListener('blur',blur);
  const api={get scene(){return scene},get map(){return map},get pos(){return {...pos}},get near(){return near},enter:setScene,setRoot,leave,interact,stop,touchStart(key){if(paused())return;route=[];target=null;touch=key},touchEnd(){touch=null},walkTo(o){approach(o)},destroy(){dead=true;cancelAnimationFrame(frame);canvas.removeEventListener('click',clickGround);window.removeEventListener('keydown',keyDown);window.removeEventListener('keyup',keyUp);window.removeEventListener('blur',blur)}};
  frame=requestAnimationFrame(loop);return api;

@@ -167,6 +167,6 @@ export function findPath(m,from,to){
  for(let i=0;i<queue.length;i++){const k=queue[i];if(k===dest)break;const x=k%m.w,y=Math.floor(k/m.w);for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=m.w||ny>=m.h||m.solid[ny][nx])continue;const nk=key(nx,ny);if(parent[nk]===-2){parent[nk]=k;queue.push(nk)}}}
  if(parent[dest]===-2)return [];
  const route=[];for(let k=dest;k!==orig;k=parent[k]){route.push(tileCenter(k%m.w,Math.floor(k/m.w)))}
- route.reverse();route.push(to);return route;
+ route.reverse();if(orig!==dest)route.unshift(tileCenter(sx,sy));route.push(to);return route;
 }
 export function closestWalkable(m,x,y){if(walkable(m,x,y))return {x,y};const tx=Math.floor(x/TILE),ty=Math.floor(y/TILE);for(let r=1;r<6;r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){if(Math.abs(dx)!==r&&Math.abs(dy)!==r)continue;const p=tileCenter(tx+dx,ty+dy);if(walkable(m,p.x,p.y))return p}return null;}
