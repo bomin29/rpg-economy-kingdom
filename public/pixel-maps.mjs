@@ -64,8 +64,10 @@ function makeWorld(){
   const n=rand(x,y,2);
   const forest=x<31&&y<35||x>108&&y>30&&y<59||x<9&&y<72||y<12;
   if(n<(forest?.37:.08)&&m.ground[y][x+1]==='grass'&&!m.solid[y][x+1]){m.objects.push(obj('tree',(x+.5)*TILE,(y+.9)*TILE,{variant:rand(x,y,5)}));m.solid[y][x]=true}
-  else if(n>.82)m.objects.push(obj(n>.94?'flowers':'shrub',(x+.5)*TILE,(y+.8)*TILE,{variant:rand(x,y,8)}));
+  else if(n>.65)m.objects.push(obj(n>.85?'flowers':'shrub',(x+.5)*TILE,(y+.8)*TILE,{variant:rand(x,y,8)}));
  }
+ // Small planted borders break up large grassy areas, and soften the building edges.
+ for(const p of PLACES.filter(p=>!p.portal)){for(const off of [1.9,3,p.w-3,p.w-1.9]){const xx=p.x+off,yy=p.y+p.h+.7;if(m.ground[Math.floor(yy)]?.[Math.floor(xx)]==='grass')m.objects.push(obj('flowers',xx*TILE,yy*TILE,{variant:rand(Math.floor(xx),Math.floor(yy),11)}));}}
  // Decorations by shop entrances, never block the doorway.
  for(const p of PLACES.filter(p=>!p.portal)){m.objects.push(obj('barrel',(p.x+.8)*TILE,(p.y+p.h+.5)*TILE));if(p.w>9)m.objects.push(obj('crate',(p.x+p.w-.8)*TILE,(p.y+p.h+.5)*TILE))}
  border(m);return m;

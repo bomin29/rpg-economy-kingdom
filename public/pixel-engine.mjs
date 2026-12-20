@@ -8,7 +8,7 @@ export function createPixelGame(canvas,hooks){
  const cache=new Map([['world',map]]);let ww=0,hh=0,lastPrompt='';
  const paused=()=>hooks.isPaused?.();
  function stop(){keys.clear();touch=null;route=[];target=null;moving=false}
- function resize(){const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return;const scale=r.width<620?2:Math.max(2,Math.min(3,Math.floor(Math.min(r.width/450,r.height/300))));const w=Math.ceil(r.width/scale),h=Math.ceil(r.height/scale);if(ww!==w||hh!==h){canvas.width=ww=w;canvas.height=hh=h;g.imageSmoothingEnabled=false}}
+ function resize(){const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return;const scale=map.kind==='room'?Math.max(1,Math.min(2,r.width/(map.w*TILE),r.height/(map.h*TILE))):r.width<620?1.65:Math.min(2,Math.max(1.65,r.width/730));const w=Math.ceil(r.width/scale),h=Math.ceil(r.height/scale);if(ww!==w||hh!==h){canvas.width=ww=w;canvas.height=hh=h;g.imageSmoothingEnabled=false}}
  function viewCamera(){const mw=map.w*TILE,mh=map.h*TILE;cam.x=Math.round(mw<=ww?(mw-ww)/2:clamp(pos.x-ww/2,0,mw-ww));cam.y=Math.round(mh<=hh?(mh-hh)/2:clamp(pos.y-hh/2,0,mh-hh))}
  function setScene(id){
   stop();if(scene==='world')savedWorld={...pos};
